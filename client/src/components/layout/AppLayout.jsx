@@ -1,21 +1,60 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
-import Badge from './../../components/common/Badge.jsx';
 
-const NAV = [
-  { to: '/dashboard',  label: '⬛ Dashboard' },
-  { to: '/employees',  label: '👤 Employees' },
-  { to: '/assets',     label: '💻 Assets' },
-  { to: '/tickets',    label: '🎫 Tickets' },
-  { to: '/tools',      label: '🔧 Tools' },
-  { to: '/m365',       label: '📧 M365' },
-  { to: '/lifecycle',  label: '🔄 Lifecycle' },
-  { to: '/audit',      label: '🔍 Audit' },
+const NAV_SECTIONS = [
+  {
+    label: 'Overview',
+    items: [
+      { to: '/dashboard', icon: 'ti-layout-dashboard', label: 'Dashboard' },
+    ],
+  },
+  {
+    label: 'People & Devices',
+    items: [
+      { to: '/employees', icon: 'ti-users',   label: 'Employees' },
+      { to: '/assets',    icon: 'ti-package', label: 'Assets' },
+      { to: '/lifecycle', icon: 'ti-route',   label: 'Lifecycle' },
+    ],
+  },
+  {
+    label: 'Software',
+    items: [
+      { to: '/tools',  icon: 'ti-apps',     label: 'Tools & Apps' },
+      { to: '/m365',   icon: 'ti-mail-cog', label: 'M365 & Email' },
+    ],
+  },
+  {
+    label: 'Support',
+    items: [
+      { to: '/tickets', icon: 'ti-ticket', label: 'IT Tickets' },
+      { to: '/audit',   icon: 'ti-shield-check', label: 'Audit Log' },
+    ],
+  },
 ];
+
+const PANEL_META = {
+  dashboard: { title: 'Dashboard',              sub: 'KPIs, alerts and recent activity' },
+  employees:  { title: 'People & Employees',     sub: 'All employees, devices & tool assignments' },
+  assets:     { title: 'Asset Register',         sub: 'Hardware inventory across all locations' },
+  tickets:    { title: 'IT Support Tickets',     sub: 'Helpdesk queue & resolution tracking' },
+  tools:      { title: 'Tools & Subscriptions',  sub: 'SaaS inventory, renewals & spend' },
+  m365:       { title: 'Microsoft 365 & Access', sub: 'Licenses, groups, mailboxes & access reviews' },
+  lifecycle:  { title: 'Lifecycle Workflow',     sub: 'Onboarding & offboarding events' },
+  audit:      { title: 'Audit Log',              sub: 'Immutable activity record — all mutations logged' },
+  users:      { title: 'IT Staff Users',         sub: 'Platform access — people who can log in here' },
+};
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const segment = location.pathname.replace('/', '') || 'dashboard';
+  const meta = PANEL_META[segment] ?? PANEL_META.dashboard;
+
+  const initials = user?.full_name
+    ? user.full_name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
+    : (user?.email?.[0] ?? '?').toUpperCase();
 
   async function handleLogout() {
     await logout();
@@ -23,57 +62,80 @@ export default function AppLayout() {
   }
 
   return (
-    <div style={S.root}>
-      <nav style={S.nav}>
-        <div style={S.brand}>IT Manager</div>
-
-        <div style={S.userBox}>
-          <div style={S.userEmail}>{user?.email}</div>
-          <Badge value={user?.role} />
+    <div style={{ display: 'flex', height: '100vh', width: '100%' }}>
+      {/* ── Sidebar ── */}
+      <nav className="sidebar">
+        <div className="sidebar-logo">
+          <div className="logo-icon"><i className="ti ti-cpu" /></div>
+          <div>
+            <div className="logo-text">IT Manager</div>
+            <div className="logo-sub">v1.0 · {user?.role ?? 'USER'}</div>
+          </div>
         </div>
 
-        <ul style={S.navList}>
-          {NAV.map(({ to, label }) => (
-            <li key={to}>
+        {NAV_SECTIONS.map(section => (
+          <div key={section.label} className="nav-section">
+            <div className="nav-label">{section.label}</div>
+            {section.items.map(item => (
               <NavLink
-                to={to}
-                style={({ isActive }) => ({ ...S.navLink, ...(isActive ? S.navLinkActive : {}) })}
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
               >
-                {label}
+                <i className={`ti ${item.icon}`} />
+                {item.label}
               </NavLink>
-            </li>
-          ))}
-          {user?.role === 'IT_ADMIN' && (
-            <li key="/users">
-              <NavLink
-                to="/users"
-                style={({ isActive }) => ({ ...S.navLink, ...(isActive ? S.navLinkActive : {}) })}
-              >
-                ⚙️ Users
-              </NavLink>
-            </li>
-          )}
-        </ul>
+            ))}
+          </div>
+        ))}
 
-        <button style={S.logoutBtn} onClick={handleLogout}>Sign out</button>
+        {user?.role === 'IT_ADMIN' && (
+          <div className="nav-section">
+            <div className="nav-label">Admin</div>
+            <NavLink
+              to="/users"
+              className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+            >
+              <i className="ti ti-user-cog" />
+              IT Staff Users
+            </NavLink>
+          </div>
+        )}
+
+        <div className="sidebar-footer">
+          <div className="user-card">
+            <div className="user-av">{initials}</div>
+            <div className="user-info">
+              <div className="user-name">{user?.full_name || user?.email}</div>
+              <div className="user-role">{user?.role?.replace(/_/g, ' ')}</div>
+            </div>
+            <i
+              className="ti ti-logout"
+              style={{ color: 'rgba(255,255,255,.56)', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}
+              onClick={handleLogout}
+              title="Sign out"
+            />
+          </div>
+        </div>
       </nav>
 
-      <main style={S.main}>
-        <Outlet />
-      </main>
+      {/* ── Main ── */}
+      <div className="main">
+        <div className="topbar">
+          <div>
+            <div className="topbar-title">{meta.title}</div>
+            <div className="topbar-sub">{meta.sub}</div>
+          </div>
+          <div className="topbar-right">
+            <button className="btn btn-ghost" style={{ fontSize: 11 }}>
+              <i className="ti ti-bell" style={{ fontSize: 14 }} />
+            </button>
+          </div>
+        </div>
+        <div className="content">
+          <Outlet />
+        </div>
+      </div>
     </div>
   );
 }
-
-const S = {
-  root:          { display: 'flex', height: '100vh', background: '#f9fafb' },
-  nav:           { width: 220, background: '#1e293b', display: 'flex', flexDirection: 'column', padding: '0 0 16px', flexShrink: 0 },
-  brand:         { padding: '20px 20px 12px', fontSize: 16, fontWeight: 700, color: '#f1f5f9', letterSpacing: '.5px', borderBottom: '1px solid #334155' },
-  userBox:       { padding: '12px 20px', borderBottom: '1px solid #334155', marginBottom: 8 },
-  userEmail:     { fontSize: 12, color: '#94a3b8', marginBottom: 6, wordBreak: 'break-all' },
-  navList:       { listStyle: 'none', padding: 0, margin: 0, flex: 1 },
-  navLink:       { display: 'block', padding: '9px 20px', fontSize: 13, color: '#94a3b8', textDecoration: 'none', borderRadius: 0, transition: 'background .15s' },
-  navLinkActive: { background: '#2563eb', color: '#fff', fontWeight: 600 },
-  logoutBtn:     { margin: '0 16px', padding: '8px 0', background: 'none', border: '1px solid #334155', borderRadius: 8, color: '#94a3b8', cursor: 'pointer', fontSize: 13 },
-  main:          { flex: 1, overflowY: 'auto', background: '#f9fafb' },
-};

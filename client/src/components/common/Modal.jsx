@@ -5,7 +5,9 @@ export default function Modal({ title, onClose, children, icon }) {
         <div className="modal-header">
           {icon && <span style={{ fontSize: 18, color: 'var(--primary)' }}>{icon}</span>}
           <div className="modal-title">{title}</div>
-          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close">
+            <i className="ti ti-x" />
+          </button>
         </div>
         {children}
       </div>

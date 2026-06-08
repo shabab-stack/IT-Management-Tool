@@ -5,28 +5,94 @@ import { useAuth } from '../../store/authStore.jsx';
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [error, setError]       = useState('');
+  const [loading, setLoading]   = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setLoading(true);
     try {
       await login(email, password);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Invalid credentials');
+    } finally {
+      setLoading(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <h1>IT Management Tool</h1>
-      {error && <p role="alert">{error}</p>}
-      <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" required />
-      <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" required />
-      <button type="submit">Sign in</button>
-    </form>
+    <div className="login-root">
+      <div className="login-card">
+        <div className="login-logo">
+          <div className="login-logo-icon"><i className="ti ti-cpu" /></div>
+          <div>
+            <div className="login-title">IT Manager</div>
+            <div className="login-sub">Secure admin portal</div>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          {error && (
+            <div className="field-error" style={{ marginBottom: 16 }}>
+              {error}
+            </div>
+          )}
+
+          <div className="form-group">
+            <label>Work Email</label>
+            <input
+              type="email"
+              placeholder="admin@company.com"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              required
+              autoFocus
+            />
+          </div>
+
+          <div className="form-group">
+            <label>Password</label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type={showPass ? 'text' : 'password'}
+                placeholder="••••••••"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                required
+                style={{ paddingRight: 40 }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass(s => !s)}
+                style={{
+                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                  background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text2)', fontSize: 16,
+                }}
+              >
+                <i className={`ti ${showPass ? 'ti-eye-off' : 'ti-eye'}`} />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={loading}
+            style={{ width: '100%', marginTop: 8, minHeight: 42, fontSize: 13 }}
+          >
+            {loading ? 'Signing in…' : <><i className="ti ti-login" /> Sign in</>}
+          </button>
+        </form>
+
+        <p style={{ textAlign: 'center', marginTop: 20, fontSize: 11, color: 'var(--text2)' }}>
+          Access restricted to authorised IT staff only.
+        </p>
+      </div>
+    </div>
   );
 }

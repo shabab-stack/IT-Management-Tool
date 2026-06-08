@@ -1,34 +1,48 @@
-const COLORS = {
+const MAP = {
   // employee status
-  ACTIVE:      { bg:'#dcfce7', color:'#166534' },
-  INACTIVE:    { bg:'#fef9c3', color:'#854d0e' },
-  OFFBOARDED:  { bg:'#fee2e2', color:'#991b1b' },
-  // asset status
-  AVAILABLE:   { bg:'#dcfce7', color:'#166534' },
-  ASSIGNED:    { bg:'#dbeafe', color:'#1e40af' },
-  REPAIR:      { bg:'#fef9c3', color:'#854d0e' },
-  RETIRED:     { bg:'#f3f4f6', color:'#6b7280' },
-  // ticket status / priority
-  OPEN:        { bg:'#dbeafe', color:'#1e40af' },
-  IN_PROGRESS: { bg:'#fef9c3', color:'#854d0e' },
-  PENDING:     { bg:'#ede9fe', color:'#5b21b6' },
-  RESOLVED:    { bg:'#dcfce7', color:'#166534' },
-  CLOSED:      { bg:'#f3f4f6', color:'#6b7280' },
-  LOW:         { bg:'#f3f4f6', color:'#6b7280' },
-  MEDIUM:      { bg:'#fef9c3', color:'#854d0e' },
-  HIGH:        { bg:'#fee2e2', color:'#991b1b' },
-  CRITICAL:    { bg:'#fecaca', color:'#7f1d1d' },
+  ACTIVE:               'badge-green',
+  INACTIVE:             'badge-amber',
+  OFFBOARDED:           'badge-red',
+  OFFBOARDING:          'badge-amber',
+  // asset
+  AVAILABLE:            'badge-green',
+  ASSIGNED:             'badge-blue',
+  REPAIR:               'badge-amber',
+  IN_REPAIR:            'badge-amber',
+  RETIRED:              'badge-gray',
+  // tickets
+  OPEN:                 'badge-blue',
+  IN_PROGRESS:          'badge-amber',
+  PENDING:              'badge-amber',
+  RESOLVED:             'badge-green',
+  CLOSED:               'badge-gray',
+  // priority
+  LOW:                  'badge-gray',
+  MEDIUM:               'badge-amber',
+  HIGH:                 'badge-purple',
+  CRITICAL:             'badge-red',
   // roles
-  IT_ADMIN:    { bg:'#ede9fe', color:'#5b21b6' },
-  IT_MANAGER:  { bg:'#dbeafe', color:'#1e40af' },
-  AUDITOR:     { bg:'#fef9c3', color:'#854d0e' },
-  READ_ONLY:   { bg:'#f3f4f6', color:'#6b7280' },
+  IT_ADMIN:             'badge-red',
+  IT_MANAGER:           'badge-purple',
+  AUDITOR:              'badge-blue',
+  READ_ONLY:            'badge-gray',
+  // m365 groups
+  GROUP:                'badge-blue',
+  SHARED_MAILBOX:       'badge-purple',
+  // decisions
+  APPROVED:             'badge-green',
+  FLAGGED:              'badge-red',
+  // lifecycle
+  ONBOARDING_STARTED:   'badge-blue',
+  ONBOARDING_COMPLETE:  'badge-green',
+  OFFBOARDING_STARTED:  'badge-amber',
+  OFFBOARDING_COMPLETE: 'badge-red',
 };
 
 export default function Badge({ value }) {
-  const c = COLORS[value] ?? { bg: '#f3f4f6', color: '#374151' };
+  const cls = MAP[value] ?? 'badge-gray';
   return (
-    <span style={{ background: c.bg, color: c.color, borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+    <span className={`badge ${cls}`}>
       {value?.replace(/_/g, ' ')}
     </span>
   );
