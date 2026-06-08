@@ -1,0 +1,23 @@
+
+# Python services for the IT Asset & Lifecycle Management Platform
+# Used for: CSV bulk import, reporting/analytics, and scheduled jobs
+# (warranty alerts, SLA breach checks, renewal reminders, access reviews).
+ 
+# --- Database access (shared PostgreSQL with the Express API) ---
+psycopg[binary]==3.2.3        # PostgreSQL driver
+SQLAlchemy==2.0.36            # optional ORM / query layer
+ 
+# --- Config ---
+python-dotenv==1.0.1          # load DATABASE_URL etc. from .env
+ 
+# --- CSV import & data processing ---
+pandas==2.2.3                 # CSV parsing, validation, bulk transforms
+ 
+# --- Scheduled jobs ---
+APScheduler==3.10.4           # cron-style scheduling for alert/reminder jobs
+ 
+# --- Outbound notifications (alerts, reminders) ---
+requests==2.32.3              # Slack webhooks / outbound HTTP
+ 
+# --- Testing ---
+pytest==8.3.3
