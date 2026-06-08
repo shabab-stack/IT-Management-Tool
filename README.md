@@ -1,4 +1,4 @@
-# IT Asset & Lifecycle Management Platform
+# IT Management Platform
 
 An internal platform for IT teams to manage employees, hardware assets, support tickets, SaaS tools, Microsoft 365 access, and the full onboarding/offboarding lifecycle — with role-based access control, dashboards, and an immutable audit trail. Built on the **PERN stack** (PostgreSQL, Express, React, Node) with **Python** for bulk data processing, reporting, and scheduled jobs.
 
