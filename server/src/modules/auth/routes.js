@@ -5,14 +5,19 @@ import * as ctrl from './controller.js';
 
 const router = Router();
 
-// FR-AUTH-01/02
-router.post('/login', ctrl.login);
+// Public
+router.post('/login',   ctrl.login);
 router.post('/refresh', ctrl.refresh);
-router.post('/logout', authenticate, ctrl.logout);
-router.get('/me', authenticate, ctrl.me);
 
-// FR-AUTH-03 — admin user management
-router.post('/users', authenticate, authorize('manage_users'), ctrl.createUser);
-router.patch('/users/:id/unlock', authenticate, authorize('manage_users'), ctrl.unlockUser);
+// Authenticated
+router.post('/logout', authenticate, ctrl.logout);
+router.get('/me',      authenticate, ctrl.me);
+
+// IT_ADMIN — user management
+router.get   ('/users',             authenticate, authorize('manage_users'), ctrl.listUsers);
+router.post  ('/users',             authenticate, authorize('manage_users'), ctrl.createUser);
+router.patch ('/users/:id',         authenticate, authorize('manage_users'), ctrl.updateUser);
+router.patch ('/users/:id/unlock',  authenticate, authorize('manage_users'), ctrl.unlockUser);
+router.delete('/users/:id',         authenticate, authorize('manage_users'), ctrl.deactivateUser);
 
 export default router;

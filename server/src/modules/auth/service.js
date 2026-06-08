@@ -87,15 +87,54 @@ export async function logout(rawToken, userId) {
   await pool.query(`INSERT INTO auth_events (user_id, event_type) VALUES ($1,'LOGOUT')`, [userId]);
 }
 
+export async function listUsers() {
+  const { rows } = await pool.query(
+    `SELECT id, email, full_name, role, is_active, failed_attempts, locked_until, created_at
+     FROM users ORDER BY created_at DESC`
+  );
+  return rows;
+}
+
 export async function createUser({ email, password, full_name, role }) {
+  if (!email || !password || !full_name || !role) {
+    const e = new Error('email, password, full_name and role are required'); e.status = 400; throw e;
+  }
   const password_hash = await bcrypt.hash(password, 12);
   const { rows } = await pool.query(
-    `INSERT INTO users (email, password_hash, full_name, role) VALUES ($1,$2,$3,$4) RETURNING id, email, full_name, role`,
+    `INSERT INTO users (email, password_hash, full_name, role)
+     VALUES ($1,$2,$3,$4)
+     RETURNING id, email, full_name, role, is_active, created_at`,
     [email.toLowerCase(), password_hash, full_name, role]
   );
   return rows[0];
 }
 
+export async function updateUser(id, { full_name, role, is_active }) {
+  const { rows } = await pool.query(
+    `UPDATE users
+     SET full_name = COALESCE($1, full_name),
+         role      = COALESCE($2, role),
+         is_active = COALESCE($3, is_active)
+     WHERE id = $4
+     RETURNING id, email, full_name, role, is_active, created_at`,
+    [full_name ?? null, role ?? null, is_active ?? null, id]
+  );
+  if (!rows[0]) { const e = new Error('User not found'); e.status = 404; throw e; }
+  return rows[0];
+}
+
 export async function unlockUser(id) {
   await pool.query('UPDATE users SET failed_attempts=0, locked_until=NULL WHERE id=$1', [id]);
+}
+
+export async function deactivateUser(targetId, callerId) {
+  if (targetId === callerId) {
+    const e = new Error('You cannot deactivate your own account'); e.status = 400; throw e;
+  }
+  await pool.query(
+    `UPDATE users SET is_active=FALSE WHERE id=$1`,
+    [targetId]
+  );
+  // Revoke all refresh tokens so active sessions end immediately
+  await pool.query(`UPDATE refresh_tokens SET revoked=TRUE WHERE user_id=$1`, [targetId]);
 }
