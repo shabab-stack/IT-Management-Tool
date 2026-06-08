@@ -1,6 +1,6 @@
 # IT Management Tool
 
-An internal platform for IT teams to manage employees, hardware assets, support tickets, SaaS tools, Microsoft 365 access, and the full onboarding/offboarding lifecycle — with role-based access control, dashboards, and an immutable audit trail. Built on the **PERN stack** (PostgreSQL, Express, React, Node) with **Python** for bulk data processing, reporting, and scheduled jobs.
+An internal platform for IT teams to manage employees, hardware assets, support tickets, SaaS tools, Microsoft 365 access, and the full onboarding/offboarding lifecycle — with role-based access control, dashboards, and an immutable audit trail. Built on the **PERN stack** (PostgreSQL, Express, React, Node).
 
 ---
 
@@ -20,10 +20,9 @@ This platform gives IT staff a single place to run day-to-day operations and sta
 
 The system consists of:
 
-* **React frontend** for IT staff interaction
-* **Express / Node API** for application logic and RBAC
-* **PostgreSQL database** as the system of record
-* **Python services** for CSV bulk import, reporting/analytics, and scheduled jobs (warranty alerts, SLA breach checks, renewal reminders, access reviews)
+* **React frontend** (`client/`) — Vite + React Router v7
+* **Express / Node API** (`server/`) — application logic and RBAC
+* **PostgreSQL database** — system of record
 
 ---
 
@@ -35,12 +34,12 @@ The system consists of:
 * JWT access tokens (15 min) + refresh tokens (7 days, HTTP-only cookies)
 * Role-based access control: `IT_ADMIN`, `IT_MANAGER`, `AUDITOR`, `READ_ONLY`
 * Auth event logging (login / logout / refresh / failed)
-* Account lockout after repeated failed attempts + admin notification
+* Account lockout after 5 failed attempts + admin notification
 
 ### Employee Management
 
 * CRUD with soft delete and 2-year GDPR retention
-* Profiles: name, email, department, assigned assets, macOS version, assigned tools, status
+* Profiles: name, email, department, assigned assets, macOS username, assigned tools, status
 * CSV bulk import (partial-success with per-row error reporting)
 * Full per-employee activity history across tickets, assets, and access changes
 
@@ -84,8 +83,7 @@ The system consists of:
 
 ### Dashboard & Reporting
 
-* KPIs: employees, assets, open tickets, monthly spend, expiring licenses
-* Drill-down per KPI
+* KPIs: employees, assets, open tickets, monthly spend, active licenses
 * CSV export per module
 
 ### Audit & Compliance
@@ -100,68 +98,88 @@ The system consists of:
 
 ```text
 ┌───────────────────────┐
-│     React Frontend    │
+│     React Frontend    │  (Vite · React Router v7)
 └───────────┬───────────┘
-            │ HTTP / JSON
+            │ HTTP / JSON  (Bearer token + HTTP-only refresh cookie)
             ▼
 ┌───────────────────────┐
-│   Express / Node API  │
+│   Express / Node API  │  (ESM · Express 5)
 │   Auth · RBAC · CRUD  │
 └───────────┬───────────┘
             │
-            ├───────────────────────┐
-            │                       │
-            ▼                       ▼
-┌──────────────────┐      ┌──────────────────────┐
-│   PostgreSQL DB  │      │   Python Services    │
-│  system of record│◄─────┤  CSV import          │
-└──────────────────┘      │  Reporting/analytics │
-                          │  Scheduled jobs      │
-                          └──────────┬───────────┘
-                                     │
-                  ┌──────────────────┼──────────────────┐
-                  ▼                  ▼                  ▼
-           Warranty alerts    SLA breach checks   Renewal reminders
-                                                  + access reviews
+            ▼
+┌──────────────────┐
+│   PostgreSQL DB  │
+│  system of record│
+└──────────────────┘
 ```
-
-The Express API owns request handling, authentication, RBAC, and transactional writes. Python services run alongside it for work where Python is the better fit: parsing and validating CSV uploads, computing reports and analytics, and running the scheduled/cron jobs that drive alerts and reminders. Both read and write the same PostgreSQL database.
 
 ---
 
-## Project Structure (most important parts)
+## Project Structure
 
 ```text
-it-asset-platform/
+IT-Management-Tool/
 │
-├── server/                  # Express / Node API
+├── server/
 │   ├── src/
-│   │   ├── modules/         # auth, employees, assets, tickets, tools, m365, lifecycle, dashboard, audit
-│   │   ├── middleware/      # auth, RBAC, correlation ID, error handling
-│   │   ├── db/              # migrations, queries
-│   │   └── app.js
+│   │   ├── server.js            # entry point  (node src/server.js)
+│   │   ├── app.js               # Express setup + route mounting
+│   │   ├── config/
+│   │   │   └── db.js            # pg Pool
+│   │   ├── middleware/
+│   │   │   ├── authenticate.js  # JWT verification
+│   │   │   ├── rbac.js          # role → permission map
+│   │   │   ├── auditLog.js      # shared audit writer
+│   │   │   └── errorHandler.js
+│   │   ├── db/
+│   │   │   └── migrations/
+│   │   │       └── 001_initial_schema.sql
+│   │   └── modules/             # one folder per domain
+│   │       ├── auth/
+│   │       ├── employees/
+│   │       ├── assets/
+│   │       ├── tickets/
+│   │       ├── tools/
+│   │       ├── m365/
+│   │       ├── lifecycle/
+│   │       ├── dashboard/
+│   │       └── audit/
+│   ├── .env.example
 │   └── package.json
 │
-├── client/                  # React frontend
-│   ├── public/
+├── client/
 │   ├── src/
+│   │   ├── main.jsx
+│   │   ├── App.jsx              # AuthProvider + RouterProvider
+│   │   ├── router.jsx           # react-router-dom v7 browser router
+│   │   ├── api/                 # one fetch-wrapper file per module
+│   │   ├── store/
+│   │   │   └── authStore.js     # React context: login / logout / refresh
+│   │   ├── hooks/
+│   │   │   └── useAsync.js
 │   │   ├── components/
-│   │   ├── pages/
-│   │   └── App.jsx
+│   │   │   └── layout/
+│   │   │       └── AppLayout.jsx
+│   │   └── pages/               # one page per module
+│   │       ├── auth/
+│   │       ├── dashboard/
+│   │       ├── employees/
+│   │       ├── assets/
+│   │       ├── tickets/
+│   │       ├── tools/
+│   │       ├── m365/
+│   │       ├── lifecycle/
+│   │       └── audit/
+│   ├── .env.example
 │   └── package.json
 │
-├── services/                # Python services
-│   ├── importers/           # CSV bulk import + validation
-│   ├── reporting/           # analytics & report generation
-│   └── jobs/                # scheduled: warranty, SLA, renewals, access reviews
-│
-├── docs/                    # technical spec & requirements
-│   ├── README.md
-│   ├── 01-auth.md … 10-nfr-cross-cutting.md
-│   ├── FR-functional-requirements.md
-│   └── NFR-non-functional-requirements.md
-│
-└── README.md
+└── docs/
+    ├── specific-requirement/
+    │   ├── Functional-Req.md
+    │   └── Non-Functional-Req.md
+    └── technical-spec/
+        ├── 01-auth.md … 09-audit.md
 ```
 
 ---
@@ -170,27 +188,21 @@ it-asset-platform/
 
 ### Frontend
 
-* React
-* React Router
+* React 19
+* React Router v7
+* Vite 8
 
 ### Backend
 
-* Node.js
-* Express
-* PostgreSQL (`pg` / an ORM such as Prisma or Sequelize)
-* JSON Web Tokens (JWT) for auth
-
-### Python Services
-
-* Pandas (CSV parsing / bulk data processing)
-* A scheduler (e.g. APScheduler / cron) for jobs
-* Reporting & analytics scripts
+* Node.js 18+ (ESM — `"type": "module"`)
+* Express 5
+* PostgreSQL 14+ (`pg`)
+* JSON Web Tokens (`jsonwebtoken`, `bcrypt`)
 
 ### Tooling
 
-* Vitest + React Testing Library (frontend)
-* Node test runner / Jest (API)
-* Pytest (Python services)
+* Jest (server)
+* Vitest + React Testing Library (client — to be configured)
 
 ---
 
@@ -211,82 +223,70 @@ it-asset-platform/
 
 * Node.js 18+
 * PostgreSQL 14+
-* Python 3.10+
 
-### Install
+### 1. Clone
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/murzilli-consulting-it/IT-Management-Tool.git
 cd IT-Management-Tool
+```
 
+### 2. Install dependencies
+
+```bash
 # API
 cd server && npm install && cd ..
 
 # Frontend
 cd client && npm install && cd ..
-
-# Python services (create + activate a virtual environment, then install)
-python -m venv services/.venv
-source services/.venv/bin/activate
-pip install -r services/requirements.txt
 ```
 
-> On Windows, activate the virtual environment with `services\.venv\Scripts\activate` instead of `source services/.venv/bin/activate`.
+### 3. Configure environment
 
-### Configure
+```bash
+# Server
+cp server/.env.example server/.env
+# Edit server/.env — fill in DB credentials and JWT_SECRET
 
-Create a `.env` (do **not** commit it) with at least:
+# Client (optional — defaults to http://localhost:3000/api)
+cp client/.env.example client/.env
+```
+
+`server/.env` must contain at minimum:
 
 ```text
-DATABASE_URL=postgres://user:password@localhost:5432/it_asset_platform
-JWT_SECRET=your_access_token_secret
-JWT_REFRESH_SECRET=your_refresh_token_secret
+PORT=3000
+CLIENT_URL=http://localhost:5173
+
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=it_management
+DB_USER=postgres
+DB_PASSWORD=your_password
+
+JWT_SECRET=a_long_random_secret_at_least_32_chars
 ```
 
-### Run database migrations
+### 4. Run the database migration
+
+Create the database, then apply the schema:
 
 ```bash
-cd server && npm run migrate && cd ..
+psql -U postgres -c "CREATE DATABASE it_management;"
+psql -U postgres -d it_management -f server/src/db/migrations/001_initial_schema.sql
 ```
 
-### Start the app
+### 5. Start the app
 
 ```bash
-# Terminal 1 — API
+# Terminal 1 — API  →  http://localhost:3000
 cd server && npm run dev
 
-# Terminal 2 — Frontend
+# Terminal 2 — Frontend  →  http://localhost:5173
 cd client && npm run dev
 ```
 
-* API: `http://localhost:5000`
-* Frontend: `http://localhost:3000` (port set in `client/vite.config.js`; Vite's default is 5173)
-
-### Run Python services
-
-Activate the virtual environment first (if it isn't already):
-
-```bash
-source services/.venv/bin/activate
-
-# Scheduled jobs
-python -m services.jobs.run
-
-# One-off report
-python -m services.reporting.spend_report
-```
-
----
-
-## Documentation
-
-Detailed module specs and the full requirements list live in [`docs/`](docs/):
-
-* **[Module one-pagers](docs/README.md)** — tables, endpoints, and tricky logic per module
-* **[Functional Requirements](docs/FR-functional-requirements.md)** — all FRs by domain
-* **[Non-Functional Requirements](docs/NFR-non-functional-requirements.md)** — performance, security, scalability, compliance
-
-Suggested build order (see the docs README): Auth + Audit first, then Employees, then Assets / Tickets / Tools / M365 in parallel, then Dashboard, with Lifecycle last as it coordinates the others.
+> **Ports:** the API listens on `PORT` from `.env` (default **3000**); Vite's default is **5173**. If you change either, update `CLIENT_URL` in `server/.env` and `VITE_API_URL` in `client/.env` accordingly.
 
 ---
 
@@ -296,22 +296,31 @@ Suggested build order (see the docs README): Auth + Audit first, then Employees,
 # API
 cd server && npm test
 
-# Frontend
+# Frontend (Vitest — to be configured)
 cd client && npm test
-
-# Python services
-pytest services/
 ```
+
+---
+
+## Documentation
+
+Detailed module specs live in [`docs/technical-spec/`](docs/technical-spec/):
+
+* `01-auth.md` through `09-audit.md` — tables, endpoints, and tricky logic per module
+
+Functional and non-functional requirements are in [`docs/specific-requirement/`](docs/specific-requirement/).
+
+Suggested build order: Auth + Audit first, then Employees, then Assets / Tickets / Tools / M365 in parallel, then Dashboard, with Lifecycle last as it coordinates the others.
 
 ---
 
 ## Future Improvements
 
+* Email + Slack alerts for critical tickets and account lockouts
+* Scheduled jobs for warranty alerts (FR-ASSET-04), SLA breach checks (FR-TKT-06), and renewal reminders (FR-TOOL-02)
 * Single sign-on (SSO / SAML)
-* Multi-tenant support
-* Automated tool revocation APIs (Phase 3)
-* EHR/HRIS integration for employee sync
-* Expanded reporting and forecasting
+* Automated tool revocation APIs (FR-LC-04)
+* HRIS integration for employee sync
 
 ---
 
