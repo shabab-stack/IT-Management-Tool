@@ -1,0 +1,57 @@
+import { pool } from '../../config/db.js';
+
+// SLA deadlines by priority (hours)
+const SLA_HOURS = { CRITICAL: 4, HIGH: 8, MEDIUM: 24, LOW: 72 };
+
+export async function list() {
+  const { rows } = await pool.query(`SELECT * FROM tickets ORDER BY created_at DESC`);
+  return rows;
+}
+
+export async function getById(id) {
+  const { rows } = await pool.query(`SELECT * FROM tickets WHERE id=$1`, [id]);
+  if (!rows[0]) { const e = new Error('Not found'); e.status = 404; throw e; }
+  return rows[0];
+}
+
+export async function messages(ticketId, user) {
+  const showInternal = ['IT_ADMIN', 'IT_MANAGER'].includes(user.role);
+  const { rows } = await pool.query(
+    `SELECT * FROM ticket_messages WHERE ticket_id=$1 ${showInternal ? '' : 'AND is_internal=FALSE'} ORDER BY created_at`,
+    [ticketId]
+  );
+  return rows;
+}
+
+export async function create(data, user) {
+  const { title, description, priority = 'MEDIUM', category, reporter_id, assignee_id } = data;
+  const slaDeadline = new Date(Date.now() + (SLA_HOURS[priority] ?? 24) * 60 * 60 * 1000);
+  const { rows } = await pool.query(
+    `INSERT INTO tickets (title, description, priority, category, reporter_id, assignee_id, sla_deadline)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [title, description, priority, category, reporter_id, assignee_id, slaDeadline]
+  );
+  return rows[0];
+}
+
+export async function update(id, data, user) {
+  const { status, assignee_id, priority } = data;
+  const now = new Date();
+  const resolvedAt = status === 'RESOLVED' ? now : null;
+  const closedAt   = status === 'CLOSED'   ? now : null;
+  const { rows } = await pool.query(
+    `UPDATE tickets SET status=COALESCE($1,status), assignee_id=COALESCE($2,assignee_id),
+     priority=COALESCE($3,priority), resolved_at=COALESCE($4,resolved_at), closed_at=COALESCE($5,closed_at), updated_at=NOW()
+     WHERE id=$6 RETURNING *`,
+    [status, assignee_id, priority, resolvedAt, closedAt, id]
+  );
+  return rows[0];
+}
+
+export async function addMessage(ticketId, { body, is_internal = false }, user) {
+  const { rows } = await pool.query(
+    `INSERT INTO ticket_messages (ticket_id, author_id, body, is_internal) VALUES ($1,$2,$3,$4) RETURNING *`,
+    [ticketId, user.id, body, is_internal]
+  );
+  return rows[0];
+}
