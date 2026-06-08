@@ -55,7 +55,7 @@ The system consists of:
 
 ### Support Tickets
 
-* Any user can raise a ticket
+* Any user can raise a ticket(Or fornal we do Slack integration)
 * Status flow: Open → In Progress → Pending → Resolved → Closed
 * Threaded messages (public + internal/staff-only)
 * Critical-ticket alerts (email + Slack)
