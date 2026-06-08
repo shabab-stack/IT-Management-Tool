@@ -1,4 +1,4 @@
-# IT Asset & Lifecycle Management Platform
+# IT Management Platform
 
 An internal platform for IT teams to manage employees, hardware assets, support tickets, SaaS tools, Microsoft 365 access, and the full onboarding/offboarding lifecycle — with role-based access control, dashboards, and an immutable audit trail. Built on the **PERN stack** (PostgreSQL, Express, React, Node) with **Python** for bulk data processing, reporting, and scheduled jobs.
 
@@ -55,7 +55,7 @@ The system consists of:
 
 ### Support Tickets
 
-* Any user can raise a ticket
+* Any user can raise a ticket(Or for now we do Slack integration)
 * Status flow: Open → In Progress → Pending → Resolved → Closed
 * Threaded messages (public + internal/staff-only)
 * Critical-ticket alerts (email + Slack)
@@ -200,8 +200,8 @@ it-asset-platform/
 |------|--------------|
 | `IT_ADMIN` | Everything, including staff-user management and unlocking accounts |
 | `IT_MANAGER` | All operational actions (CRUD, assignments, lifecycle, reviews) |
-| `AUDITOR` | Read everything **plus** audit logs; no mutations |
-| `READ_ONLY` | View dashboards and lists; can raise tickets; no audit logs |
+| `AUDITOR` | Read everything **plus** audit logs; no mutations | (Future Reference)
+| `READ_ONLY` | View dashboards and lists; can raise tickets; no audit logs | (Future Reference)
 
 ---
 
@@ -217,7 +217,7 @@ it-asset-platform/
 
 ```bash
 git clone <repository-url>
-cd it-asset-platform
+cd it-management-tool
 
 # API
 cd server && npm install && cd ..
