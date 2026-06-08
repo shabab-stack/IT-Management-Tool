@@ -55,7 +55,7 @@ The system consists of:
 
 ### Support Tickets
 
-* Any user can raise a ticket(Or for now we do Slack integration)
+* Any user can raise a ticket
 * Status flow: Open → In Progress → Pending → Resolved → Closed
 * Threaded messages (public + internal/staff-only)
 * Critical-ticket alerts (email + Slack)
@@ -188,7 +188,7 @@ it-asset-platform/
 
 ### Tooling
 
-* Jest + React Testing Library (frontend)
+* Vitest + React Testing Library (frontend)
 * Node test runner / Jest (API)
 * Pytest (Python services)
 
@@ -200,8 +200,8 @@ it-asset-platform/
 |------|--------------|
 | `IT_ADMIN` | Everything, including staff-user management and unlocking accounts |
 | `IT_MANAGER` | All operational actions (CRUD, assignments, lifecycle, reviews) |
-| `AUDITOR` | Read everything **plus** audit logs; no mutations | (Future Reference)
-| `READ_ONLY` | View dashboards and lists; can raise tickets; no audit logs | (Future Reference)
+| `AUDITOR` | Read everything **plus** audit logs; no mutations |
+| `READ_ONLY` | View dashboards and lists; can raise tickets; no audit logs |
 
 ---
 
@@ -217,7 +217,7 @@ it-asset-platform/
 
 ```bash
 git clone <repository-url>
-cd it-management-tool
+cd IT-Management-Tool
 
 # API
 cd server && npm install && cd ..
@@ -225,9 +225,13 @@ cd server && npm install && cd ..
 # Frontend
 cd client && npm install && cd ..
 
-# Python services
+# Python services (create + activate a virtual environment, then install)
+python -m venv services/.venv
+source services/.venv/bin/activate
 pip install -r services/requirements.txt
 ```
+
+> On Windows, activate the virtual environment with `services\.venv\Scripts\activate` instead of `source services/.venv/bin/activate`.
 
 ### Configure
 
@@ -252,15 +256,19 @@ cd server && npm run migrate && cd ..
 cd server && npm run dev
 
 # Terminal 2 — Frontend
-cd client && npm start
+cd client && npm run dev
 ```
 
 * API: `http://localhost:5000`
-* Frontend: `http://localhost:3000`
+* Frontend: `http://localhost:3000` (port set in `client/vite.config.js`; Vite's default is 5173)
 
 ### Run Python services
 
+Activate the virtual environment first (if it isn't already):
+
 ```bash
+source services/.venv/bin/activate
+
 # Scheduled jobs
 python -m services.jobs.run
 
