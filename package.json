@@ -1,0 +1,25 @@
+{
+  "dependencies": {
+    "axios": "^1.17.0",
+    "react-router-dom": "^7.17.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "jsdom": "^29.1.1",
+    "vitest": "^4.1.8"
+  },
+  "name": "it-management-tool",
+  "version": "1.0.0",
+  "description": "An internal platform for IT teams to manage employees, hardware assets, support tickets, SaaS tools, Microsoft 365 access, and the full onboarding/offboarding lifecycle — with role-based access control, dashboards, and an immutable audit trail. Built on the **PERN stack** (PostgreSQL, Express, React, Node) with **Python** for bulk data processing, reporting, and scheduled jobs.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
