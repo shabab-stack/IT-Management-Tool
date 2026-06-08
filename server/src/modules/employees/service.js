@@ -1,7 +1,9 @@
 import { pool } from '../../config/db.js';
 
 export async function list() {
-  const { rows } = await pool.query(`SELECT * FROM employees WHERE deleted_at IS NULL ORDER BY full_name`);
+  const { rows } = await pool.query(
+    `SELECT * FROM employees WHERE deleted_at IS NULL ORDER BY first_name, last_name, full_name`
+  );
   return rows;
 }
 
@@ -21,29 +23,68 @@ export async function history(id) {
 }
 
 export async function create(data) {
-  const { full_name, email, department, macos_username } = data;
-  const { rows } = await pool.query(
-    `INSERT INTO employees (full_name, email, department, macos_username) VALUES ($1,$2,$3,$4) RETURNING *`,
-    [full_name, email.toLowerCase(), department, macos_username]
-  );
-  return rows[0];
+  const { first_name, last_name, email, department, job_title, macos_username, start_date } = data;
+  const full_name = `${first_name ?? ''} ${last_name ?? ''}`.trim() || email;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO employees (full_name, first_name, last_name, email, department, job_title, macos_username, start_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [full_name, first_name, last_name, email.toLowerCase(), department, job_title, macos_username, start_date || null]
+    );
+    const emp = rows[0];
+
+    // Assign tools immediately if provided
+    if (Array.isArray(data.tool_ids) && data.tool_ids.length > 0) {
+      for (const toolId of data.tool_ids) {
+        await client.query(
+          `INSERT INTO tool_assignments (tool_id, employee_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+          [toolId, emp.id]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+    return emp;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function update(id, data) {
-  const { full_name, email, department, status, macos_username } = data;
+  const { first_name, last_name, full_name, email, department, job_title, status, macos_username, start_date } = data;
+  const computed_full = first_name != null && last_name != null
+    ? `${first_name} ${last_name}`.trim()
+    : full_name ?? null;
+
   const { rows } = await pool.query(
-    `UPDATE employees SET full_name=COALESCE($1,full_name), email=COALESCE($2,email), department=COALESCE($3,department),
-     status=COALESCE($4,status), macos_username=COALESCE($5,macos_username), updated_at=NOW()
-     WHERE id=$6 AND deleted_at IS NULL RETURNING *`,
-    [full_name, email, department, status, macos_username, id]
+    `UPDATE employees SET
+       full_name       = COALESCE($1, full_name),
+       first_name      = COALESCE($2, first_name),
+       last_name       = COALESCE($3, last_name),
+       email           = COALESCE($4, email),
+       department      = COALESCE($5, department),
+       job_title       = COALESCE($6, job_title),
+       status          = COALESCE($7, status),
+       macos_username  = COALESCE($8, macos_username),
+       start_date      = COALESCE($9, start_date),
+       updated_at      = NOW()
+     WHERE id=$10 AND deleted_at IS NULL RETURNING *`,
+    [computed_full, first_name, last_name, email, department, job_title, status, macos_username, start_date || null, id]
   );
   if (!rows[0]) { const e = new Error('Not found'); e.status = 404; throw e; }
   return rows[0];
 }
 
 export async function softDelete(id) {
-  // Retain for 2 years (GDPR — FR-EMP-05); a scheduled job purges after that
-  await pool.query(`UPDATE employees SET deleted_at=NOW(), status='OFFBOARDED', updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL`, [id]);
+  await pool.query(
+    `UPDATE employees SET deleted_at=NOW(), status='OFFBOARDED', updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL`,
+    [id]
+  );
 }
 
 export async function bulkImport(rows) {

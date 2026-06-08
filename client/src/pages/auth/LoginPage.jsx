@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../store/authStore.js';
+import { useAuth } from '../../store/authStore.jsx';
 
 export default function LoginPage() {
   const { login } = useAuth();

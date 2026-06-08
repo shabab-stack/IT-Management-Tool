@@ -1,0 +1,14 @@
+export default function Modal({ title, onClose, children, icon }) {
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          {icon && <span style={{ fontSize: 18, color: 'var(--primary)' }}>{icon}</span>}
+          <div className="modal-title">{title}</div>
+          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}

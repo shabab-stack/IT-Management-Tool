@@ -1,10 +1,23 @@
-import { createContext, useContext, useState, useCallback } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import * as authApi from '../api/auth.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [initialising, setInitialising] = useState(true);
+
+  // On mount: try to restore session via the HTTP-only refresh cookie
+  useEffect(() => {
+    authApi.refresh()
+      .then(({ accessToken }) => {
+        sessionStorage.setItem('accessToken', accessToken);
+        return authApi.me();
+      })
+      .then(setUser)
+      .catch(() => setUser(null))
+      .finally(() => setInitialising(false));
+  }, []);
 
   const login = useCallback(async (email, password) => {
     const { accessToken } = await authApi.login(email, password);
@@ -30,6 +43,9 @@ export function AuthProvider({ children }) {
       setUser(null);
     }
   }, []);
+
+  // Don't render anything until we know whether the user is logged in
+  if (initialising) return null;
 
   return (
     <AuthContext.Provider value={{ user, login, logout, refreshSession }}>
