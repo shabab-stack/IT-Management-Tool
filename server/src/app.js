@@ -11,8 +11,12 @@ import m365Routes from './modules/m365/routes.js';
 import lifecycleRoutes from './modules/lifecycle/routes.js';
 import dashboardRoutes from './modules/dashboard/routes.js';
 import auditRoutes from './modules/audit/routes.js';
+import publicRoutes from './modules/public/routes.js';
 
 const app = express();
+
+// Public routes need wider CORS (scanned from any device)
+app.use('/api/public', cors({ origin: '*' }), publicRoutes);
 
 app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json());

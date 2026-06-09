@@ -4,6 +4,7 @@ import * as api from '../../api/tickets.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
 import { useAuth } from '../../store/authStore.jsx';
 
 const EMPTY = { title: '', description: '', priority: 'MEDIUM', category: '', reporter_id: '' };
@@ -105,7 +106,7 @@ export default function TicketsPage() {
 
         <table>
           <thead>
-            <tr>{['Title', 'Priority', 'Status', 'Category', 'SLA', 'Created', 'Actions'].map(h => <th key={h}>{h}</th>)}</tr>
+            <tr>{['Title', 'Priority', 'Status', 'Category', 'SLA', 'Created'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr>
           </thead>
           <tbody>
             {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
@@ -129,18 +130,18 @@ export default function TicketsPage() {
                   {new Date(t.created_at).toLocaleDateString()}
                 </td>
                 <td className="td-actions">
-                  <button className="action-btn" onClick={() => openDetail(t)}>View</button>
-                  {!['RESOLVED', 'CLOSED'].includes(t.status) && (
-                    <select
-                      value={t.status}
-                      onChange={e => handleStatusChange(t.id, e.target.value)}
-                      style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid var(--border2)', fontSize: 11, background: 'var(--bg3)', cursor: 'pointer', width: 'auto' }}
-                    >
-                      {STATUSES.filter(s => s !== 'CLOSED' || t.status === 'RESOLVED').map(s => (
-                        <option key={s} value={s}>{s.replace('_', ' ')}</option>
-                      ))}
-                    </select>
-                  )}
+                  <ActionMenu items={[
+                    { label: 'View Details', icon: 'ti-eye',        onClick: () => openDetail(t) },
+                    { divider: true },
+                    ...STATUSES
+                      .filter(s => s !== t.status && (s !== 'CLOSED' || t.status === 'RESOLVED'))
+                      .map(s => ({
+                        label: `→ ${s.replace('_', ' ')}`,
+                        icon: 'ti-arrow-right',
+                        onClick: () => handleStatusChange(t.id, s),
+                        disabled: ['RESOLVED','CLOSED'].includes(t.status),
+                      })),
+                  ]} />
                 </td>
               </tr>
             ))}

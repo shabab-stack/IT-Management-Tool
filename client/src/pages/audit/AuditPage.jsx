@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import { list } from '../../api/audit.js';
 
@@ -12,11 +12,14 @@ const ACTION_CLS = {
   LOGOUT: 'badge-gray',
 };
 
-export default function AuditPage() {
-  const [filters, setFilters] = useState({ from: '', to: '', entity: '', action: '', limit: 100 });
-  const [applied, setApplied] = useState({});
+const EMPTY = { from: '', to: '', entity: '', action: '', limit: 100 };
 
-  const fetcher = useCallback(() => {
+export default function AuditPage() {
+  const [filters, setFilters] = useState(EMPTY);
+  // applied is the snapshot that actually drives the fetch
+  const [applied, setApplied] = useState(EMPTY);
+
+  const { data: logs, loading, error } = useAsync(() => {
     const params = {};
     if (applied.from)   params.from   = applied.from;
     if (applied.to)     params.to     = applied.to;
@@ -26,10 +29,8 @@ export default function AuditPage() {
     return list(params);
   }, [applied]);
 
-  const { data: logs, loading, error } = useAsync(fetcher, [applied]);
-
   function applyFilters() { setApplied({ ...filters }); }
-  function clearFilters()  { const b = { from: '', to: '', entity: '', action: '', limit: 100 }; setFilters(b); setApplied({}); }
+  function clearFilters()  { setFilters(EMPTY); setApplied(EMPTY); }
 
   return (
     <div>
@@ -94,8 +95,13 @@ export default function AuditPage() {
             {(logs ?? []).map(l => (
               <tr key={l.id}>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)', whiteSpace: 'nowrap' }}>{new Date(l.created_at).toLocaleString()}</td>
-                <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>
-                  {l.actor_id ? l.actor_id.slice(0, 8) + '…' : <span style={{ color: 'var(--text2)' }}>system</span>}
+                <td>
+                  {l.actor_name
+                    ? <div>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text1)' }}>{l.actor_name}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text2)' }}>{l.actor_email}</div>
+                      </div>
+                    : <span style={{ fontSize: 11, color: 'var(--text2)' }}>system</span>}
                 </td>
                 <td><span className={`badge ${ACTION_CLS[l.action] ?? 'badge-gray'}`}>{l.action}</span></td>
                 <td><span className="chip">{l.entity}</span></td>

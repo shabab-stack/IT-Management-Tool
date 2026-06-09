@@ -3,6 +3,7 @@ import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/tools.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
 
 const EMPTY = { name: '', category: '', vendor: '', monthly_cost: '', renewal_date: '' };
 
@@ -107,7 +108,7 @@ export default function ToolsPage() {
 
         <table>
           <thead>
-            <tr>{['Name', 'Category', 'Vendor', 'Monthly Cost', 'Renewal', 'Status', 'Actions'].map(h => <th key={h}>{h}</th>)}</tr>
+            <tr>{['Name', 'Category', 'Vendor', 'Monthly Cost', 'Renewal', 'Status'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr>
           </thead>
           <tbody>
             {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
@@ -136,11 +137,12 @@ export default function ToolsPage() {
                     </span>
                   </td>
                   <td className="td-actions">
-                    {!t.is_deprecated && <>
-                      <button className="action-btn" onClick={() => openEdit(t)}>Edit</button>
-                      <button className="action-btn" onClick={() => openAssign(t)}>Assign</button>
-                      <button className="action-btn danger" onClick={() => openDeprecate(t)}>Deprecate</button>
-                    </>}
+                    <ActionMenu items={[
+                      { label: 'Edit',       icon: 'ti-pencil',    onClick: () => openEdit(t),       disabled: t.is_deprecated },
+                      { label: 'Assign',     icon: 'ti-user-plus', onClick: () => openAssign(t),     disabled: t.is_deprecated },
+                      { divider: true },
+                      { label: 'Deprecate',  icon: 'ti-archive',   onClick: () => openDeprecate(t),  danger: true, disabled: t.is_deprecated },
+                    ]} />
                   </td>
                 </tr>
               );

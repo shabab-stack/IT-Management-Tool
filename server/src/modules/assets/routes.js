@@ -13,6 +13,8 @@ router.post('/', authorize('write'), ctrl.create);
 router.post('/import', authorize('write'), ctrl.bulkImport);                // FR-ASSET-05
 router.patch('/:id', authorize('write'), ctrl.update);
 router.patch('/:id/assign', authorize('write'), ctrl.assign);
+router.patch('/:id/unassign', authorize('write'), ctrl.unassign);
 router.patch('/:id/retire', authorize('write'), ctrl.retire);               // FR-ASSET-01
+router.patch('/:id/restore', authorize('write'), ctrl.restore);            // bring a retired asset back
 
 export default router;

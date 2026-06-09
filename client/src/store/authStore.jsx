@@ -1,11 +1,41 @@
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import * as authApi from '../api/auth.js';
 
 const AuthContext = createContext(null);
 
+const INACTIVITY_MS = 5 * 60 * 1000; // 5 minutes
+const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [initialising, setInitialising] = useState(true);
+  const timerRef = useRef(null);
+
+  const doLogout = useCallback(async () => {
+    await authApi.logout().catch(() => {});
+    sessionStorage.removeItem('accessToken');
+    setUser(null);
+  }, []);
+
+  // Reset inactivity timer on any user interaction
+  const resetTimer = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(doLogout, INACTIVITY_MS);
+  }, [doLogout]);
+
+  // Attach/detach activity listeners whenever we have a logged-in user
+  useEffect(() => {
+    if (!user) {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      return;
+    }
+    ACTIVITY_EVENTS.forEach(e => window.addEventListener(e, resetTimer, { passive: true }));
+    resetTimer(); // start the clock
+    return () => {
+      ACTIVITY_EVENTS.forEach(e => window.removeEventListener(e, resetTimer));
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [user, resetTimer]);
 
   // On mount: try to restore session via the HTTP-only refresh cookie
   useEffect(() => {
@@ -27,11 +57,7 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
-  const logout = useCallback(async () => {
-    await authApi.logout().catch(() => {});
-    sessionStorage.removeItem('accessToken');
-    setUser(null);
-  }, []);
+  const logout = doLogout;
 
   const refreshSession = useCallback(async () => {
     try {

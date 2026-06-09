@@ -4,6 +4,7 @@ import * as api from '../../api/m365.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
 
 const LICENSE_TYPES = [
   'Microsoft 365 Business Basic',
@@ -67,7 +68,7 @@ function LicensesTab() {
       </div>
       {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
       <table>
-        <thead><tr>{['Employee', 'Email', 'License Type', 'Assigned', 'Actions'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Employee', 'Email', 'License Type', 'Assigned'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
         <tbody>
           {loading && <tr><td colSpan={5} className="empty-row">Loading…</td></tr>}
           {!loading && (licenses ?? []).length === 0 && <tr><td colSpan={5} className="empty-row">No active licenses.</td></tr>}
@@ -78,7 +79,9 @@ function LicensesTab() {
               <td><span className="chip">{l.license_type}</span></td>
               <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11 }}>{new Date(l.assigned_at).toLocaleDateString()}</td>
               <td className="td-actions">
-                <button className="action-btn danger" onClick={() => handleRevoke(l.id)}>Revoke</button>
+                <ActionMenu items={[
+                  { label: 'Revoke', icon: 'ti-user-minus', onClick: () => handleRevoke(l.id), danger: true },
+                ]} />
               </td>
             </tr>
           ))}
@@ -153,7 +156,7 @@ function GroupsTab() {
       </div>
       {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
       <table>
-        <thead><tr>{['Name', 'Type', 'Created', 'Actions'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Name', 'Type', 'Created'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
         <tbody>
           {loading && <tr><td colSpan={4} className="empty-row">Loading…</td></tr>}
           {!loading && (groups ?? []).length === 0 && <tr><td colSpan={4} className="empty-row">No groups.</td></tr>}
@@ -163,7 +166,9 @@ function GroupsTab() {
               <td><span className={`badge ${g.type === 'SHARED_MAILBOX' ? 'badge-purple' : 'badge-blue'}`}>{g.type.replace('_', ' ')}</span></td>
               <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{new Date(g.created_at).toLocaleDateString()}</td>
               <td className="td-actions">
-                <button className="action-btn" onClick={() => { setSelected(g); setAddEmpId(''); setFormError(''); setModal('addMember'); }}>Add member</button>
+                <ActionMenu items={[
+                  { label: 'Add Member', icon: 'ti-user-plus', onClick: () => { setSelected(g); setAddEmpId(''); setFormError(''); setModal('addMember'); } },
+                ]} />
               </td>
             </tr>
           ))}
@@ -247,7 +252,7 @@ function ReviewsTab() {
       </div>
       {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
       <table>
-        <thead><tr>{['Employee', 'Risk Score', 'Decision', 'Reviewed', 'Actions'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Employee', 'Risk Score', 'Decision', 'Reviewed'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
         <tbody>
           {loading && <tr><td colSpan={5} className="empty-row">Loading…</td></tr>}
           {!loading && (reviews ?? []).length === 0 && <tr><td colSpan={5} className="empty-row">No reviews yet.</td></tr>}
@@ -266,10 +271,10 @@ function ReviewsTab() {
               </td>
               <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{r.reviewed_at ? new Date(r.reviewed_at).toLocaleDateString() : '—'}</td>
               <td className="td-actions">
-                {!r.decision && <>
-                  <button className="action-btn" onClick={() => handleDecision(r.id, 'APPROVED')}>Approve</button>
-                  <button className="action-btn danger" onClick={() => handleDecision(r.id, 'FLAGGED')}>Flag</button>
-                </>}
+                <ActionMenu items={[
+                  { label: 'Approve', icon: 'ti-check',  onClick: () => handleDecision(r.id, 'APPROVED'), disabled: !!r.decision },
+                  { label: 'Flag',    icon: 'ti-flag',   onClick: () => handleDecision(r.id, 'FLAGGED'),  disabled: !!r.decision, danger: true },
+                ]} />
               </td>
             </tr>
           ))}

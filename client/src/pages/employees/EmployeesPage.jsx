@@ -2,8 +2,13 @@ import { useState } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/employees.js';
 import { list as listTools } from '../../api/tools.js';
+import { list as listAssets } from '../../api/assets.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
+import './EmployeePage.css'
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 const DEPARTMENTS = ['Engineering', 'Design', 'Product', 'Marketing', 'Sales', 'Operations', 'Finance', 'IT', 'HR', 'Legal'];
 const MAC_MODELS  = ['MacBook Pro 16" M3 Max', 'MacBook Pro 14" M3 Pro', 'MacBook Air 15" M3', 'MacBook Air 13" M3', 'Mac mini M4', 'Mac Studio M2 Ultra'];
@@ -12,6 +17,7 @@ const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Eng
 export default function EmployeesPage() {
   const { data: employees, loading, error, reload } = useAsync(api.list);
   const { data: tools }                             = useAsync(listTools);
+  const { data: assets }                            = useAsync(listAssets);
 
   const [search, setSearch]       = useState('');
   const [modal, setModal]         = useState(null);
@@ -20,6 +26,7 @@ export default function EmployeesPage() {
   const [saving, setSaving]       = useState(false);
   const [formError, setFormError] = useState('');
   const [history, setHistory]     = useState(null);
+  const [devicesEmp, setDevicesEmp] = useState(null);
 
   const activeTools = (tools ?? []).filter(t => !t.is_deprecated);
 
@@ -51,8 +58,9 @@ export default function EmployeesPage() {
     setHistory(h);
   }
 
-  function openDelete(emp) { setSelected(emp); setFormError(''); setModal('delete'); }
-  function close() { setModal(null); setSelected(null); }
+  function openDelete(emp)  { setSelected(emp); setFormError(''); setModal('delete'); }
+  function openDevices(emp) { setDevicesEmp(emp); setModal('devices'); }
+  function close() { setModal(null); setSelected(null); setDevicesEmp(null); }
 
   function toggleTool(id) {
     setForm(f => ({ ...f, tool_ids: f.tool_ids.includes(id) ? f.tool_ids.filter(x => x !== id) : [...f.tool_ids, id] }));
@@ -101,15 +109,14 @@ export default function EmployeesPage() {
 
         {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
 
-        <table>
+        <table className='tb-main'>
           <thead>
             <tr>
-              {['Name', 'Email', 'Department', 'Role', 'Mac', 'Start', 'Status', 'Actions'].map(h => (
-                <th key={h}>{h}</th>
-              ))}
+              {['Name', 'Email', 'Department', 'Role', 'Mac', 'Start', 'Status', 'Action'].map(h => <th key={h}>{h}</th>)}
+              <th className="th-actions"></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className='tb-body'>
             {loading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
             {!loading && filtered.length === 0 && <tr><td colSpan={8} className="empty-row">No employees found.</td></tr>}
             {filtered.map(emp => (
@@ -136,9 +143,13 @@ export default function EmployeesPage() {
                 </td>
                 <td><Badge value={emp.status} /></td>
                 <td className="td-actions">
-                  <button className="action-btn" onClick={() => openHistory(emp)}>History</button>
-                  <button className="action-btn" onClick={() => openEdit(emp)}>Edit</button>
-                  <button className="action-btn danger" onClick={() => openDelete(emp)}>Delete</button>
+                  <ActionMenu items={[
+                    { label: 'Devices',  icon: 'ti-qrcode',      onClick: () => openDevices(emp) },
+                    { label: 'History',  icon: 'ti-history',     onClick: () => openHistory(emp) },
+                    { label: 'Edit',     icon: 'ti-pencil',      onClick: () => openEdit(emp) },
+                    { divider: true },
+                    { label: 'Delete',   icon: 'ti-trash',       onClick: () => openDelete(emp), danger: true },
+                  ]} />
                 </td>
               </tr>
             ))}
@@ -182,17 +193,26 @@ export default function EmployeesPage() {
             </div>
 
             <div className="form-row">
-              <div className="form-group">
-                <label>Mac Model</label>
-                <select value={form.macos_username} onChange={e => setForm(f => ({ ...f, macos_username: e.target.value }))}>
-                  {MAC_MODELS.map(m => <option key={m}>{m}</option>)}
-                </select>
-              </div>
+              {modal === 'edit' && (
+                <div className="form-group">
+                  <label>Mac Model</label>
+                  <select value={form.macos_username} onChange={e => setForm(f => ({ ...f, macos_username: e.target.value }))}>
+                    {MAC_MODELS.map(m => <option key={m}>{m}</option>)}
+                  </select>
+                </div>
+              )}
               <div className="form-group">
                 <label>Start Date</label>
                 <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
               </div>
             </div>
+
+            {modal === 'create' && (
+              <p style={{ fontSize: 11, color: 'var(--text2)', margin: '2px 0 8px', textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
+                <i className="ti ti-info-circle" style={{ marginRight: 4 }} />
+                Device assignment happens in <strong>Lifecycle → Onboard</strong> where you can pick from available stock.
+              </p>
+            )}
 
             {modal === 'edit' && (
               <div className="form-group">
@@ -203,18 +223,28 @@ export default function EmployeesPage() {
               </div>
             )}
 
-            <div className="form-group">
-              <label>Tool Access</label>
-              <div className="tool-pills" style={{ marginTop: 4 }}>
-                {activeTools.length === 0 && <span style={{ fontSize: 12, color: 'var(--text2)' }}>No active tools configured.</span>}
-                {activeTools.map(t => (
-                  <label key={t.id} className={`tool-pill${form.tool_ids.includes(t.id) ? ' selected' : ''}`}>
-                    <input type="checkbox" checked={form.tool_ids.includes(t.id)} onChange={() => toggleTool(t.id)} />
-                    {t.name}
-                  </label>
-                ))}
+            {modal === 'edit' ? (
+              <div className="form-group">
+                <label>Tool Access</label>
+                <div className="tool-pills" style={{ marginTop: 4 }}>
+                  {activeTools.length === 0 && <span style={{ fontSize: 12, color: 'var(--text2)' }}>No active tools configured.</span>}
+                  {activeTools.map(t => (
+                    <label key={t.id} className={`tool-pill${form.tool_ids.includes(t.id) ? ' selected' : ''}`}>
+                      <input type="checkbox" checked={form.tool_ids.includes(t.id)} onChange={() => toggleTool(t.id)} />
+                      {t.name}
+                    </label>
+                  ))}
+                </div>
+                <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0 }}>
+                  Manage individual tool access here. Bulk assignment happens during onboarding.
+                </p>
               </div>
-            </div>
+            ) : (
+              <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
+                <i className="ti ti-info-circle" style={{ marginRight: 4 }} />
+                Tool access and asset assignments are granted later via <strong>Lifecycle → Onboard</strong>.
+              </p>
+            )}
           </div>
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>
@@ -273,6 +303,80 @@ export default function EmployeesPage() {
           </div>
         </Modal>
       )}
+
+      {/* Devices + QR codes modal */}
+      {modal === 'devices' && devicesEmp && (() => {
+        const empAssets    = (assets ?? []).filter(a => a.assigned_to === devicesEmp.id && a.status !== 'RETIRED');
+        const retiredAssets = (assets ?? []).filter(a => a.assigned_to === devicesEmp.id && a.status === 'RETIRED');
+        return (
+          <Modal title={`Devices — ${devicesEmp.full_name}`} onClose={close}>
+            <div className="modal-body">
+              {retiredAssets.length > 0 && (
+                <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '10px 12px', marginBottom: 16, fontSize: 12, color: '#92400e', lineHeight: 1.5 }}>
+                  <i className="ti ti-alert-triangle" style={{ marginRight: 6 }} />
+                  <strong>{retiredAssets.length} device{retiredAssets.length > 1 ? 's were' : ' was'} retired</strong> and automatically removed from this employee:
+                  <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {retiredAssets.map(a => (
+                      <span key={a.id} className="chip" style={{ fontSize: 10, textDecoration: 'line-through', opacity: 0.8 }}>
+                        {a.name}{a.retired_at ? ` · retired ${new Date(a.retired_at).toLocaleDateString()}` : ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {empAssets.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text2)', fontSize: 13 }}>
+                  <i className="ti ti-package-off" style={{ fontSize: 28, display: 'block', marginBottom: 8 }} />
+                  No devices currently assigned to this employee.<br />
+                  <span style={{ fontSize: 11 }}>Use <strong>Lifecycle → Onboard</strong> to assign devices.</span>
+                </div>
+              ) : empAssets.map(a => (
+                <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '14px 0', borderBottom: '1px solid var(--border)' }}>
+                  {/* Real QR */}
+                  <a href={`/device/${a.id}`} target="_blank" rel="noopener noreferrer" title="Open device page">
+                    <img
+                      src={`${API_BASE}/api/public/asset/${a.id}/qr.png`}
+                      alt="QR"
+                      style={{ width: 72, height: 72, borderRadius: 6, border: '1px solid var(--border)', display: 'block' }}
+                    />
+                  </a>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text1)', marginBottom: 2 }}>{a.name}</div>
+                    {a.model && <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 4 }}>{a.model}</div>}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <span className="chip" style={{ fontSize: 10 }}>{a.asset_type}</span>
+                      {a.serial_number && <span style={{ fontSize: 10, fontFamily: "'IBM Plex Mono',monospace", color: 'var(--text2)' }}>{a.serial_number}</span>}
+                      {a.location && <span style={{ fontSize: 10, color: 'var(--text2)' }}>{a.location}</span>}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+                    <a
+                      href={`${API_BASE}/api/public/asset/${a.id}/qr.png`}
+                      download={`${a.name.replace(/\s+/g,'-')}-qr.png`}
+                      className="action-btn"
+                      style={{ fontSize: 11, textDecoration: 'none' }}
+                    >
+                      <i className="ti ti-download" /> QR
+                    </a>
+                    <a
+                      href={`/device/${a.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="action-btn"
+                      style={{ fontSize: 11, textDecoration: 'none' }}
+                    >
+                      <i className="ti ti-external-link" />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-ghost" onClick={close}>Close</button>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

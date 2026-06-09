@@ -11,6 +11,7 @@ import M365Page from './pages/m365/M365Page.jsx';
 import LifecyclePage from './pages/lifecycle/LifecyclePage.jsx';
 import AuditPage from './pages/audit/AuditPage.jsx';
 import UsersPage from './pages/users/UsersPage.jsx';
+import DevicePage from './pages/public/DevicePage.jsx';
 
 function RequireAuth() {
   const { user } = useAuth();
@@ -19,6 +20,8 @@ function RequireAuth() {
 }
 
 export const router = createBrowserRouter([
+  // Public — no login required (QR scan target)
+  { path: '/device/:id', element: <DevicePage /> },
   { path: '/login', element: <LoginPage /> },
   {
     element: <RequireAuth />,

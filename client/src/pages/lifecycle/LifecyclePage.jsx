@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/lifecycle.js';
 import { list as listEmployees } from '../../api/employees.js';
@@ -6,6 +6,7 @@ import { list as listAssets } from '../../api/assets.js';
 import { list as listTools } from '../../api/tools.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
 
 export default function LifecyclePage() {
   const { data: events, loading, error, reload } = useAsync(api.listEvents);
@@ -14,15 +15,21 @@ export default function LifecyclePage() {
   const { data: tools }     = useAsync(listTools);
 
   const [modal, setModal]         = useState(null);
+  const [detail, setDetail]       = useState(null);
   const [empId, setEmpId]         = useState('');
   const [assetIds, setAssetIds]   = useState([]);
   const [toolIds, setToolIds]     = useState([]);
   const [saving, setSaving]       = useState(false);
   const [formError, setFormError] = useState('');
 
+  const assetMap = useMemo(() => Object.fromEntries((assets ?? []).map(a => [a.id, a])), [assets]);
+  const toolMap  = useMemo(() => Object.fromEntries((tools  ?? []).map(t => [t.id, t])), [tools]);
+  const parsePayload = (p) => p ? (typeof p === 'string' ? JSON.parse(p) : p) : {};
+
   function openOnboard()  { setEmpId(''); setAssetIds([]); setToolIds([]); setFormError(''); setModal('onboard'); }
   function openOffboard() { setEmpId(''); setFormError(''); setModal('offboard'); }
-  function close() { setModal(null); }
+  function openDetail(e)  { setDetail(e); setModal('detail'); }
+  function close() { setModal(null); setDetail(null); }
 
   function toggleId(id, list, setter) {
     setter(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
@@ -69,23 +76,38 @@ export default function LifecyclePage() {
 
         <table>
           <thead>
-            <tr>{['Event', 'Employee', 'Actor', 'Details', 'Date'].map(h => <th key={h}>{h}</th>)}</tr>
+            <tr>{['Event', 'Employee', 'Performed By', 'Details', 'Date'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={5} className="empty-row">Loading…</td></tr>}
-            {!loading && (events ?? []).length === 0 && <tr><td colSpan={5} className="empty-row">No lifecycle events yet.</td></tr>}
+            {loading && <tr><td colSpan={6} className="empty-row">Loading…</td></tr>}
+            {!loading && (events ?? []).length === 0 && <tr><td colSpan={6} className="empty-row">No lifecycle events yet.</td></tr>}
             {(events ?? []).map(e => {
-              const payload = e.payload ? (typeof e.payload === 'string' ? JSON.parse(e.payload) : e.payload) : {};
+              const payload = parsePayload(e.payload);
+              const empName = e.employee_name || (e.employee_id ? e.employee_id.slice(0, 8) + '…' : '—');
               return (
-                <tr key={e.id}>
+                <tr key={e.id} style={{ cursor: 'pointer' }} onClick={() => openDetail(e)}>
                   <td><Badge value={e.event_type} /></td>
-                  <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{e.employee_id.slice(0, 8)}…</td>
-                  <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{e.actor_id ? e.actor_id.slice(0, 8) + '…' : '—'}</td>
+                  <td>
+                    <div className="person-cell" style={{ gap: 8 }}>
+                      <div className="av" style={{ width: 26, height: 26, fontSize: 10 }}>{(empName[0] ?? '?').toUpperCase()}</div>
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text1)' }}>{empName}</div>
+                        {e.employee_email && <div style={{ fontSize: 11, color: 'var(--text2)' }}>{e.employee_email}</div>}
+                      </div>
+                    </div>
+                  </td>
+                  <td style={{ fontSize: 12, color: 'var(--text1)' }}>{e.actor_name || (e.actor_id ? e.actor_id.slice(0, 8) + '…' : <span style={{ color: 'var(--text2)' }}>system</span>)}</td>
                   <td>
                     {payload.asset_ids?.length > 0 && <span className="chip"><i className="ti ti-package" style={{ fontSize: 10 }} /> {payload.asset_ids.length} asset{payload.asset_ids.length !== 1 ? 's' : ''}</span>}
                     {payload.tool_ids?.length  > 0 && <span className="chip"><i className="ti ti-apps" style={{ fontSize: 10 }} /> {payload.tool_ids.length} tool{payload.tool_ids.length !== 1 ? 's' : ''}</span>}
+                    {!payload.asset_ids?.length && !payload.tool_ids?.length && <span style={{ fontSize: 11, color: 'var(--text2)' }}>—</span>}
                   </td>
                   <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{new Date(e.created_at).toLocaleString()}</td>
+                  <td className="td-actions">
+                    <ActionMenu items={[
+                      { label: 'Details', icon: 'ti-eye', onClick: () => openDetail(e) },
+                    ]} />
+                  </td>
                 </tr>
               );
             })}
@@ -157,6 +179,74 @@ export default function LifecyclePage() {
           </div>
         </Modal>
       )}
+
+      {modal === 'detail' && detail && (() => {
+        const payload = parsePayload(detail.payload);
+        const detAssets = (payload.asset_ids ?? []).map(id => assetMap[id]).filter(Boolean);
+        const detTools  = (payload.tool_ids  ?? []).map(id => toolMap[id]).filter(Boolean);
+        const missingA  = (payload.asset_ids ?? []).length - detAssets.length;
+        const missingT  = (payload.tool_ids  ?? []).length - detTools.length;
+        return (
+          <Modal title="Lifecycle Event Detail" onClose={close}>
+            <div className="modal-body">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+                <Badge value={detail.event_type} />
+                <span style={{ fontSize: 11, color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>{new Date(detail.created_at).toLocaleString()}</span>
+              </div>
+
+              <DetailRow label="Employee" value={detail.employee_name || '—'} sub={detail.employee_email} />
+              {detail.employee_department && <DetailRow label="Department" value={detail.employee_department} sub={detail.employee_job_title} />}
+              <DetailRow label="Performed By" value={detail.actor_name || (detail.actor_id ? detail.actor_id.slice(0, 8) + '…' : 'system')} sub={detail.actor_email} />
+
+              <div style={{ marginTop: 18 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '.8px', marginBottom: 8 }}>
+                  Assets ({detAssets.length + Math.max(missingA, 0)})
+                </div>
+                {detAssets.length === 0 && missingA <= 0
+                  ? <p style={{ fontSize: 12, color: 'var(--text2)', margin: 0 }}>No assets involved.</p>
+                  : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {detAssets.map(a => (
+                        <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+                          <i className="ti ti-package" style={{ color: 'var(--primary)', fontSize: 13 }} />
+                          <span style={{ fontWeight: 600 }}>{a.name}</span>
+                          {a.serial_number && <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.serial_number}</span>}
+                          <span className="chip" style={{ marginLeft: 'auto', fontSize: 10 }}>{a.asset_type}</span>
+                        </div>
+                      ))}
+                      {missingA > 0 && <span style={{ fontSize: 11, color: 'var(--text2)' }}>+ {missingA} asset(s) no longer in inventory</span>}
+                    </div>}
+              </div>
+
+              <div style={{ marginTop: 18 }}>
+                <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '.8px', marginBottom: 8 }}>
+                  Tools ({detTools.length + Math.max(missingT, 0)})
+                </div>
+                {detTools.length === 0 && missingT <= 0
+                  ? <p style={{ fontSize: 12, color: 'var(--text2)', margin: 0 }}>No tools involved.</p>
+                  : <div className="tool-pills">
+                      {detTools.map(t => <span key={t.id} className="tool-pill selected" style={{ cursor: 'default' }}>{t.name}</span>)}
+                      {missingT > 0 && <span style={{ fontSize: 11, color: 'var(--text2)' }}>+ {missingT} tool(s) removed</span>}
+                    </div>}
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-ghost" onClick={close}>Close</button>
+            </div>
+          </Modal>
+        );
+      })()}
+    </div>
+  );
+}
+
+function DetailRow({ label, value, sub }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
+      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '.5px' }}>{label}</span>
+      <div style={{ textAlign: 'right' }}>
+        <div style={{ fontSize: 13, color: 'var(--text1)', fontWeight: 600 }}>{value}</div>
+        {sub && <div style={{ fontSize: 11, color: 'var(--text2)' }}>{sub}</div>}
+      </div>
     </div>
   );
 }

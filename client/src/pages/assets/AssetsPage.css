@@ -1,0 +1,23 @@
+/* Fixed column widths so rows never shift when a cell is empty */
+.assets-table{
+  table-layout: fixed;
+  width: 100%;
+}
+.assets-table th,
+.assets-table td{
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Column widths (order matches the header) */
+.assets-table col.col-check    { width: 44px;  }
+.assets-table col.col-asset    { width: 22%;   }
+.assets-table col.col-qr       { width: 60px;  }
+.assets-table col.col-status   { width: 110px; }
+.assets-table col.col-assigned { width: 16%;   }
+.assets-table col.col-office   { width: 130px; }
+.assets-table col.col-category { width: 140px; }
+.assets-table col.col-cost     { width: 90px;  }
+.assets-table col.col-condition{ width: 100px; }
+.assets-table col.col-warranty { width: 110px; }

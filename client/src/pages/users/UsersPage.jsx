@@ -4,6 +4,7 @@ import * as api from '../../api/users.js';
 import { useAuth } from '../../store/authStore.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
 
 const ROLES = ['IT_ADMIN', 'IT_MANAGER', 'AUDITOR', 'READ_ONLY'];
 
@@ -101,7 +102,7 @@ export default function UsersPage() {
 
         <table>
           <thead>
-            <tr>{['Name', 'Email', 'Role', 'Status', 'Locked', 'Created', 'Actions'].map(h => <th key={h}>{h}</th>)}</tr>
+            <tr>{['Name', 'Email', 'Role', 'Status', 'Locked', 'Created'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr>
           </thead>
           <tbody>
             {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
@@ -131,20 +132,17 @@ export default function UsersPage() {
                   </td>
                   <td>
                     {isLocked
-                      ? <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span className="badge badge-red">🔒 {u.failed_attempts} attempts</span>
-                          {!isMe && (
-                            <button className="action-btn" onClick={() => handleUnlock(u.id)}>Unlock</button>
-                          )}
-                        </div>
+                      ? <span className="badge badge-red">🔒 {u.failed_attempts} attempts</span>
                       : <span style={{ color: 'var(--text2)', fontSize: 12 }}>—</span>}
                   </td>
                   <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{new Date(u.created_at).toLocaleDateString()}</td>
                   <td className="td-actions">
-                    <button className="action-btn" onClick={() => openEdit(u)}>Edit</button>
-                    {u.is_active && !isMe && (
-                      <button className="action-btn danger" onClick={() => openDeactivate(u)}>Deactivate</button>
-                    )}
+                    <ActionMenu items={[
+                      { label: 'Edit',       icon: 'ti-pencil',      onClick: () => openEdit(u) },
+                      { label: 'Unlock',     icon: 'ti-lock-open',   onClick: () => handleUnlock(u.id), disabled: !isLocked || isMe },
+                      { divider: true },
+                      { label: 'Deactivate', icon: 'ti-user-off',    onClick: () => openDeactivate(u),  danger: true, disabled: !u.is_active || isMe },
+                    ]} />
                   </td>
                 </tr>
               );
