@@ -125,6 +125,7 @@ function GroupsTab() {
   const [addEmpId, setAddEmpId] = useState('');
   const [saving, setSaving]     = useState(false);
   const [formError, setFormError] = useState('');
+  const [members, setMembers]   = useState(null);   // member list for the open group
 
   async function handleCreate() {
     if (!form.name.trim()) { setFormError('Name required.'); return; }
@@ -142,6 +143,28 @@ function GroupsTab() {
     finally { setSaving(false); }
   }
 
+  async function openMembers(g) {
+    setSelected(g); setMembers(null); setAddEmpId(''); setFormError(''); setModal('members');
+    try { setMembers(await api.listMembers(g.id)); }
+    catch (e) { setFormError(e.message); setMembers([]); }
+  }
+
+  async function refreshMembers() {
+    try { setMembers(await api.listMembers(selected.id)); reload(); }
+    catch (e) { setFormError(e.message); }
+  }
+
+  async function handleRemoveMember(empId) {
+    try { await api.removeMember(selected.id, empId); refreshMembers(); }
+    catch (e) { alert(e.message); }
+  }
+
+  async function handleAddInline() {
+    if (!addEmpId) return;
+    try { await api.addMember(selected.id, addEmpId); setAddEmpId(''); refreshMembers(); }
+    catch (e) { alert(e.message); }
+  }
+
   return (
     <div className="section">
       <div className="section-header">
@@ -156,17 +179,24 @@ function GroupsTab() {
       </div>
       {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
       <table>
-        <thead><tr>{['Name', 'Type', 'Created'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
+        <thead><tr>{['Name', 'Type', 'Members', 'Created'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
         <tbody>
-          {loading && <tr><td colSpan={4} className="empty-row">Loading…</td></tr>}
-          {!loading && (groups ?? []).length === 0 && <tr><td colSpan={4} className="empty-row">No groups.</td></tr>}
+          {loading && <tr><td colSpan={5} className="empty-row">Loading…</td></tr>}
+          {!loading && (groups ?? []).length === 0 && <tr><td colSpan={5} className="empty-row">No groups.</td></tr>}
           {(groups ?? []).map(g => (
-            <tr key={g.id}>
+            <tr key={g.id} onClick={() => openMembers(g)} style={{ cursor: 'pointer' }}>
               <td><span className="av-name">{g.name}</span></td>
               <td><span className={`badge ${g.type === 'SHARED_MAILBOX' ? 'badge-purple' : 'badge-blue'}`}>{g.type.replace('_', ' ')}</span></td>
+              <td>
+                <span className="chip" style={{ fontSize: 11 }}>
+                  <i className="ti ti-users" style={{ fontSize: 12, marginRight: 4 }} />
+                  {Number(g.member_count ?? 0)}
+                </span>
+              </td>
               <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{new Date(g.created_at).toLocaleDateString()}</td>
-              <td className="td-actions">
+              <td className="td-actions" onClick={e => e.stopPropagation()}>
                 <ActionMenu items={[
+                  { label: 'View Members', icon: 'ti-users', onClick: () => openMembers(g) },
                   { label: 'Add Member', icon: 'ti-user-plus', onClick: () => { setSelected(g); setAddEmpId(''); setFormError(''); setModal('addMember'); } },
                 ]} />
               </td>
@@ -210,6 +240,56 @@ function GroupsTab() {
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
             <button className="btn btn-primary" onClick={handleAddMember} disabled={saving}>{saving ? 'Adding…' : 'Add Member'}</button>
+          </div>
+        </Modal>
+      )}
+
+      {modal === 'members' && (
+        <Modal title={`Members — ${selected?.name}`} onClose={() => setModal(null)}>
+          <div className="modal-body">
+            {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+
+            {members === null ? (
+              <p style={{ color: 'var(--text2)', fontSize: 12 }}>Loading members…</p>
+            ) : members.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text2)', fontSize: 13 }}>
+                <i className="ti ti-users" style={{ fontSize: 26, display: 'block', marginBottom: 8, opacity: 0.5 }} />
+                No members in this {selected?.type === 'SHARED_MAILBOX' ? 'mailbox' : 'group'} yet.
+              </div>
+            ) : (
+              <div style={{ marginBottom: 16 }}>
+                {members.map(m => (
+                  <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', borderBottom: '1px solid var(--border)' }}>
+                    <div className="av" style={{ width: 28, height: 28, fontSize: 10 }}>{(m.full_name?.[0] ?? '?').toUpperCase()}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text1)' }}>{m.full_name}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text2)' }}>{m.email}{m.department ? ` · ${m.department}` : ''}</div>
+                    </div>
+                    <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => handleRemoveMember(m.id)}>
+                      <i className="ti ti-user-minus" /> Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="form-group" style={{ marginTop: 4 }}>
+              <label>Add a member</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <select value={addEmpId} onChange={e => setAddEmpId(e.target.value)} style={{ flex: 1 }}>
+                  <option value="">Select employee…</option>
+                  {(employees ?? [])
+                    .filter(e => e.status === 'ACTIVE' && !(members ?? []).some(m => m.id === e.id))
+                    .map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+                </select>
+                <button className="btn btn-primary" onClick={handleAddInline} disabled={!addEmpId}>
+                  <i className="ti ti-user-plus" /> Add
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={() => setModal(null)}>Close</button>
           </div>
         </Modal>
       )}

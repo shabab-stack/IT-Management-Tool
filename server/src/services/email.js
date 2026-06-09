@@ -100,3 +100,32 @@ export function agreementEmail({ employee, asset, assignedAt, deviceUrl }) {
 </body>
 </html>`;
 }
+
+function shell(title, inner) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#f4f4f7;font-family:'Segoe UI',sans-serif;color:#1a1a2e">
+  <div style="max-width:620px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08)">
+    <div style="background:#581b4e;padding:28px 36px"><h1 style="margin:0;color:#fff;font-size:20px;font-weight:700">${title}</h1></div>
+    <div style="padding:30px 36px;font-size:14px;line-height:1.6;color:#333">${inner}</div>
+    <div style="background:#f8f4f8;padding:18px 36px;font-size:11px;color:#aaa;border-top:1px solid #e8d8e8">Automated message from IT Manager.</div>
+  </div>
+</body></html>`;
+}
+
+export function ticketReplyEmail({ employee, ticket, message, portalUrl }) {
+  return shell('New reply on your ticket', `
+    <p>Hi <strong>${employee.full_name}</strong>,</p>
+    <p>IT has responded to your support ticket <strong>&ldquo;${ticket.title}&rdquo;</strong>:</p>
+    <div style="background:#f8f4f8;border-left:4px solid #581b4e;border-radius:6px;padding:14px 18px;margin:16px 0;font-size:13px;white-space:pre-wrap">${(message || '').replace(/</g, '&lt;')}</div>
+    <p><a href="${portalUrl}" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:700">Open My Workspace</a></p>
+    <p style="font-size:12px;color:#888">You can reply directly from your workspace portal.</p>`);
+}
+
+export function inviteEmail({ employee, setupUrl }) {
+  return shell('Set up your IT portal account', `
+    <p>Hi <strong>${employee.full_name}</strong>,</p>
+    <p>An account has been created for you on the company IT portal, where you can see your assigned devices, software, licenses, and raise support tickets.</p>
+    <p>Click below to set your password and activate your account:</p>
+    <p><a href="${setupUrl}" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Set My Password</a></p>
+    <p style="font-size:12px;color:#888">This link expires in 7 days. If you didn't expect this, you can ignore this email.</p>`);
+}

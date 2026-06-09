@@ -1,5 +1,67 @@
+import { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
+import * as self from '../../api/self.js';
+
+function NotificationBell() {
+  const navigate = useNavigate();
+  const [data, setData]   = useState({ count: 0, items: [] });
+  const [open, setOpen]   = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    async function load() { try { const d = await self.getNotifications(); if (alive) setData(d); } catch { /* ignore */ } }
+    load();
+    const id = setInterval(load, 60000); // refresh each minute
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+
+  useEffect(() => {
+    function onClick(e) { if (!ref.current?.contains(e.target)) setOpen(false); }
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, []);
+
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button className="bell-btn" onClick={() => setOpen(o => !o)} title="Notifications" aria-label="Notifications">
+        <i className="ti ti-bell" aria-hidden="true" />
+        {data.count > 0 && (
+          <span className="bell-badge">{data.count}</span>
+        )}
+      </button>
+      {open && (
+        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 300, background: '#fff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 8px 32px rgba(0,0,0,.13)', zIndex: 200, overflow: 'hidden' }}>
+          <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 12, fontWeight: 700 }}>Notifications</div>
+          {data.items.length === 0
+            ? <div style={{ padding: '18px 14px', fontSize: 12, color: 'var(--text2)', textAlign: 'center' }}>You’re all caught up.</div>
+            : data.items.map((n, i) => (
+                <button key={i} onClick={() => { setOpen(false); navigate('/my'); }}
+                  style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
+                  <i className={`ti ${n.type === 'ticket_reply' ? 'ti-message-dots' : 'ti-shield-exclamation'}`} style={{ color: 'var(--primary)', fontSize: 15, marginTop: 1 }} />
+                  <span style={{ fontSize: 12, color: 'var(--text1)', lineHeight: 1.4 }}>{n.text}</span>
+                </button>
+              ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Sidebar shown to normal employees (READ_ONLY) — self-service only.
+const EMPLOYEE_NAV_SECTIONS = [
+  {
+    label: 'My IT',
+    items: [
+      { to: '/my', icon: 'ti-home', label: 'Overview', end: true },
+      { to: '/my/devices', icon: 'ti-device-laptop', label: 'My Devices' },
+      { to: '/my/tools', icon: 'ti-apps', label: 'Tools & Licenses' },
+      { to: '/my/tickets', icon: 'ti-ticket', label: 'Support Tickets' },
+      { to: '/my/help', icon: 'ti-help-circle', label: 'Help & FAQ' },
+    ],
+  },
+];
 
 const NAV_SECTIONS = [
   {
@@ -42,6 +104,11 @@ const PANEL_META = {
   lifecycle:  { title: 'Lifecycle Workflow',     sub: 'Onboarding & offboarding events' },
   audit:      { title: 'Audit Log',              sub: 'Immutable activity record — all mutations logged' },
   users:      { title: 'IT Staff Users',         sub: 'Platform access — people who can log in here' },
+  my:           { title: 'My Workspace',     sub: 'Your IT overview, profile & quick actions' },
+  'my/devices': { title: 'My Devices',       sub: 'Hardware assigned to you' },
+  'my/tools':   { title: 'Tools & Licenses', sub: 'Software and M365 licenses assigned to you' },
+  'my/tickets': { title: 'Support Tickets',  sub: 'Raise and track your IT requests' },
+  'my/help':    { title: 'Help & FAQ',       sub: 'Quick answers to common questions' },
 };
 
 export default function AppLayout() {
@@ -49,8 +116,11 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const segment = location.pathname.replace('/', '') || 'dashboard';
-  const meta = PANEL_META[segment] ?? PANEL_META.dashboard;
+  const isEmployee = user?.role === 'READ_ONLY';
+  const navSections = isEmployee ? EMPLOYEE_NAV_SECTIONS : NAV_SECTIONS;
+
+  const segment = location.pathname.replace('/', '') || (isEmployee ? 'my' : 'dashboard');
+  const meta = PANEL_META[segment] ?? (isEmployee ? PANEL_META.my : PANEL_META.dashboard);
 
   const initials = user?.full_name
     ? user.full_name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
@@ -73,13 +143,14 @@ export default function AppLayout() {
           </div>
         </div>
 
-        {NAV_SECTIONS.map(section => (
+        {navSections.map(section => (
           <div key={section.label} className="nav-section">
             <div className="nav-label">{section.label}</div>
             {section.items.map(item => (
               <NavLink
                 key={item.to}
                 to={item.to}
+                end={item.end}
                 className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
               >
                 <i className={`ti ${item.icon}`} />
@@ -109,13 +180,10 @@ export default function AppLayout() {
               <div className="user-name">{user?.full_name || user?.email}</div>
               <div className="user-role">{user?.role?.replace(/_/g, ' ')}</div>
             </div>
-            <i
-              className="ti ti-logout"
-              style={{ color: 'rgba(255,255,255,.56)', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}
-              onClick={handleLogout}
-              title="Sign out"
-            />
           </div>
+          <button className="logout-btn" onClick={handleLogout}>
+            <i className="ti ti-logout" /> Sign out
+          </button>
         </div>
       </nav>
 
@@ -127,9 +195,7 @@ export default function AppLayout() {
             <div className="topbar-sub">{meta.sub}</div>
           </div>
           <div className="topbar-right">
-            <button className="btn btn-ghost" style={{ fontSize: 11 }}>
-              <i className="ti ti-bell" style={{ fontSize: 14 }} />
-            </button>
+            <NotificationBell />
           </div>
         </div>
         <div className="content">

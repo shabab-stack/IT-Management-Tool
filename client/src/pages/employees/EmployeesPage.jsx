@@ -3,6 +3,7 @@ import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/employees.js';
 import { list as listTools } from '../../api/tools.js';
 import { list as listAssets } from '../../api/assets.js';
+import { inviteEmployee } from '../../api/auth.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
@@ -38,15 +39,19 @@ export default function EmployeesPage() {
 
   function openEdit(emp) {
     setSelected(emp);
+    // Older records only have full_name — derive first/last from it as a fallback.
+    const parts = (emp.full_name ?? '').trim().split(/\s+/);
+    const fallbackFirst = parts[0] ?? '';
+    const fallbackLast  = parts.slice(1).join(' ');
     setForm({
-      first_name:    emp.first_name ?? '',
-      last_name:     emp.last_name  ?? '',
+      first_name:    emp.first_name || fallbackFirst,
+      last_name:     emp.last_name  || fallbackLast,
       email:         emp.email,
       department:    emp.department ?? 'Engineering',
       job_title:     emp.job_title  ?? '',
       macos_username: emp.macos_username ?? MAC_MODELS[0],
       start_date:    emp.start_date ? emp.start_date.slice(0, 10) : '',
-      tool_ids:      [],
+      tool_ids:      Array.isArray(emp.tool_ids) ? emp.tool_ids.filter(Boolean) : [],
       status:        emp.status,
     });
     setFormError(''); setModal('edit');
@@ -61,6 +66,12 @@ export default function EmployeesPage() {
   function openDelete(emp)  { setSelected(emp); setFormError(''); setModal('delete'); }
   function openDevices(emp) { setDevicesEmp(emp); setModal('devices'); }
   function close() { setModal(null); setSelected(null); setDevicesEmp(null); }
+
+  async function handleInvite(emp) {
+    if (!confirm(`Send a portal invite to ${emp.full_name} (${emp.email})?`)) return;
+    try { await inviteEmployee(emp.id); alert(`Invite sent to ${emp.email}. They can set their password from the link.`); }
+    catch (e) { alert(e.message); }
+  }
 
   function toggleTool(id) {
     setForm(f => ({ ...f, tool_ids: f.tool_ids.includes(id) ? f.tool_ids.filter(x => x !== id) : [...f.tool_ids, id] }));
@@ -110,9 +121,19 @@ export default function EmployeesPage() {
         {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
 
         <table className='tb-main'>
+          <colgroup>
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '17%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '16%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '52px' }} />
+          </colgroup>
           <thead>
             <tr>
-              {['Name', 'Email', 'Department', 'Role', 'Mac', 'Start', 'Status', 'Action'].map(h => <th key={h}>{h}</th>)}
+              {['Name', 'Email', 'Department', 'Role', 'Mac', 'Start', 'Status'].map(h => <th key={h}>{h}</th>)}
               <th className="th-actions"></th>
             </tr>
           </thead>
@@ -146,6 +167,7 @@ export default function EmployeesPage() {
                   <ActionMenu items={[
                     { label: 'Devices',  icon: 'ti-qrcode',      onClick: () => openDevices(emp) },
                     { label: 'History',  icon: 'ti-history',     onClick: () => openHistory(emp) },
+                    { label: 'Invite to portal', icon: 'ti-mail-forward', onClick: () => handleInvite(emp) },
                     { label: 'Edit',     icon: 'ti-pencil',      onClick: () => openEdit(emp) },
                     { divider: true },
                     { label: 'Delete',   icon: 'ti-trash',       onClick: () => openDelete(emp), danger: true },

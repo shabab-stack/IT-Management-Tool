@@ -211,85 +211,6 @@ function AssetInsights({ assets }) {
   );
 }
 
-/* ── Depot View ─────────────────────────────────────────── */
-function DepotView({ assets, onClose, onAdd }) {
-  const byLocation = useMemo(() => {
-    const m = {};
-    assets.filter(a => a.status === 'AVAILABLE').forEach(a => {
-      const k = a.location || 'Unspecified';
-      if (!m[k]) m[k] = [];
-      m[k].push(a);
-    });
-    return Object.entries(m).sort((a, b) => b[1].length - a[1].length);
-  }, [assets]);
-
-  const byType = useMemo(() => {
-    const m = {};
-    assets.filter(a => a.status === 'AVAILABLE').forEach(a => {
-      m[a.asset_type] = (m[a.asset_type] || 0) + 1;
-    });
-    return Object.entries(m).sort((a, b) => b[1] - a[1]);
-  }, [assets]);
-
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--bg2)', zIndex: 50, overflowY: 'auto' }}>
-      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 24 }}>
-          <button className="btn btn-ghost" onClick={onClose} style={{ padding: '6px 12px' }}>
-            <i className="ti ti-arrow-left" /> Back
-          </button>
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text1)' }}>Stock Depot</div>
-            <div style={{ fontSize: 12, color: 'var(--text2)' }}>Unassigned hardware by location</div>
-          </div>
-          <div style={{ marginLeft: 'auto' }}>
-            <button className="btn btn-primary" onClick={onAdd}>
-              <i className="ti ti-plus" /> Add Asset
-            </button>
-          </div>
-        </div>
-
-        <div className="stats-row" style={{ marginBottom: 20 }}>
-          {byType.map(([type, count]) => (
-            <div key={type} className="stat-card" style={{ flex: 1, minWidth: 0 }}>
-              <div className="stat-label">{type}</div>
-              <div className="stat-value">{count}</div>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 14 }}>
-          {byLocation.map(([loc, items]) => (
-            <div key={loc} className="section" style={{ margin: 0 }}>
-              <div className="section-header" style={{ padding: '12px 16px' }}>
-                <i className="ti ti-building-warehouse" style={{ color: 'var(--primary)', fontSize: 14 }} />
-                <div className="section-title" style={{ fontSize: 13 }}>{loc}</div>
-                <div className="section-sub">{items.length} available</div>
-              </div>
-              <div style={{ padding: '8px 0' }}>
-                {items.map(a => (
-                  <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', borderBottom: '1px solid var(--border)' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text1)' }}>{a.name}</div>
-                      {a.model && <div style={{ fontSize: 11, color: 'var(--text2)' }}>{a.model}</div>}
-                    </div>
-                    <span className="chip" style={{ fontSize: 10 }}>{a.asset_type}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-          {byLocation.length === 0 && (
-            <div className="section" style={{ margin: 0, padding: 32, textAlign: 'center', color: 'var(--text2)', fontSize: 13, gridColumn: '1/-1' }}>
-              No available assets in depot.
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ── Main Page ──────────────────────────────────────────── */
 export default function AssetsPage() {
   const { data: assets, loading, error, reload } = useAsync(api.list);
@@ -301,7 +222,6 @@ export default function AssetsPage() {
   const [showRetired, setShowRetired]   = useState(false);
   const [showFinance, setShowFinance]   = useState(false);
   const [showInsights, setShowInsights] = useState(false);
-  const [depotView, setDepotView]       = useState(false);
 
   const [selected, setSelected]   = useState(new Set());
   const [modal, setModal]         = useState(null);
@@ -416,10 +336,6 @@ export default function AssetsPage() {
     finally { setSaving(false); }
   }
 
-  if (depotView) {
-    return <DepotView assets={allAssets} onClose={() => setDepotView(false)} onAdd={() => { setDepotView(false); openCreate(); }} />;
-  }
-
   return (
     <div>
       {/* Stats Row */}
@@ -432,8 +348,8 @@ export default function AssetsPage() {
           <div className="stat-label">Assigned</div>
           <div className="stat-value">{totalAssigned}</div>
         </div>
-        <div className="stat-card" style={{ cursor: 'pointer' }} onClick={() => setDepotView(true)}>
-          <div className="stat-label">In Depot <i className="ti ti-arrow-up-right" style={{ fontSize: 11 }} /></div>
+        <div className="stat-card">
+          <div className="stat-label">Available</div>
           <div className="stat-value">{totalDepot}</div>
         </div>
         <div className="stat-card">

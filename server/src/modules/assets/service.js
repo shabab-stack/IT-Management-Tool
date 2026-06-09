@@ -1,5 +1,4 @@
 import { pool } from '../../config/db.js';
-import { logAudit } from '../../middleware/auditLog.js';
 import { sendMail, agreementEmail } from '../../services/email.js';
 
 export async function list() {
@@ -46,7 +45,6 @@ export async function update(id, data) {
     [name, asset_type, serial_number, model, condition, location, status,
      purchase_date, purchase_cost, warranty_expires_at, purchased_by, subcategory, id]
   );
-  await logAudit({ userId: null, action: 'UPDATE', entity: 'asset', entityId: id, before, after: rows[0] });
   return rows[0];
 }
 
@@ -62,7 +60,6 @@ export async function assign(assetId, employeeId, actorId) {
     `UPDATE assets SET assigned_to=$1, status='ASSIGNED', updated_at=NOW() WHERE id=$2 RETURNING *`,
     [employeeId, assetId]
   );
-  await logAudit({ userId: actorId, action: 'ASSIGN', entity: 'asset', entityId: assetId, before, after: rows[0] });
 
   // Fetch employee for email
   const { rows: [emp] } = await pool.query(
@@ -90,7 +87,6 @@ export async function unassign(assetId, actorId) {
     `UPDATE assets SET assigned_to=NULL, status='AVAILABLE', updated_at=NOW() WHERE id=$1 RETURNING *`,
     [assetId]
   );
-  await logAudit({ userId: actorId, action: 'UNASSIGN', entity: 'asset', entityId: assetId, before, after: rows[0] });
   return rows[0];
 }
 
@@ -105,7 +101,6 @@ export async function retire(id, actorId) {
     `UPDATE assets SET status='RETIRED', retired_at=NOW(), updated_at=NOW() WHERE id=$1 RETURNING *`,
     [id]
   );
-  await logAudit({ userId: actorId, action: 'RETIRE', entity: 'asset', entityId: id, before, after: rows[0] });
   return rows[0];
 }
 
@@ -119,7 +114,6 @@ export async function restore(id, actorId) {
     `UPDATE assets SET status='AVAILABLE', retired_at=NULL, assigned_to=NULL, updated_at=NOW() WHERE id=$1 RETURNING *`,
     [id]
   );
-  await logAudit({ userId: actorId, action: 'RESTORE', entity: 'asset', entityId: id, before, after: rows[0] });
   return rows[0];
 }
 

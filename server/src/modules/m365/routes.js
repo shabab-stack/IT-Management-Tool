@@ -13,6 +13,7 @@ router.delete('/licenses/:id', authorize('write'), ctrl.revokeLicense);
 
 // FR-M365-02 groups & shared mailboxes
 router.get('/groups', authorize('read'), ctrl.listGroups);
+router.get('/groups/:id/members', authorize('read'), ctrl.listMembers);
 router.post('/groups', authorize('write'), ctrl.createGroup);
 router.post('/groups/:id/members', authorize('write'), ctrl.addMember);
 router.delete('/groups/:id/members/:employeeId', authorize('write'), ctrl.removeMember);

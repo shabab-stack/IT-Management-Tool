@@ -5,7 +5,11 @@ import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
 
-const EMPTY = { name: '', category: '', vendor: '', monthly_cost: '', renewal_date: '' };
+const EMPTY = { name: '', category: '', vendor: '', monthly_cost: '', renewal_date: '', seats: '', plan: '' };
+
+// Small deterministic avatar palette
+const AV_COLORS = ['#581b4e', '#7c3aed', '#9333ea', '#a21caf', '#be185d', '#4f46e5'];
+function initials(name) { return (name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
 
 function renewalWarning(date) {
   if (!date) return null;
@@ -32,19 +36,23 @@ export default function ToolsPage() {
     `${t.name} ${t.vendor ?? ''} ${t.category ?? ''}`.toLowerCase().includes(search.toLowerCase())
   );
 
-  const totalSpend = (tools ?? []).filter(t => !t.is_deprecated).reduce((s, t) => s + Number(t.monthly_cost || 0), 0);
+  const activeTools = (tools ?? []).filter(t => !t.is_deprecated);
+  const totalSpend = activeTools.reduce((s, t) => s + Number(t.monthly_cost || 0), 0);
+  const totalSeats = activeTools.reduce((s, t) => s + Number(t.seats || 0), 0);
+  const usedSeats  = activeTools.reduce((s, t) => s + Number(t.used || 0), 0);
 
   function openCreate() { setForm(EMPTY); setFormError(''); setModal('create'); }
-  function openEdit(t)  { setSelected(t); setForm({ name: t.name, category: t.category ?? '', vendor: t.vendor ?? '', monthly_cost: t.monthly_cost ?? '', renewal_date: t.renewal_date ? t.renewal_date.slice(0, 10) : '' }); setFormError(''); setModal('edit'); }
+  function openEdit(t)  { setSelected(t); setForm({ name: t.name, category: t.category ?? '', vendor: t.vendor ?? '', monthly_cost: t.monthly_cost ?? '', renewal_date: t.renewal_date ? t.renewal_date.slice(0, 10) : '', seats: t.seats ?? '', plan: t.plan ?? '' }); setFormError(''); setModal('edit'); }
   function openAssign(t){ setSelected(t); setAssignEmpId(''); setFormError(''); setModal('assign'); }
   function openDeprecate(t){ setSelected(t); setModal('deprecate'); }
+  function openDelete(t)   { setSelected(t); setFormError(''); setModal('delete'); }
   function close() { setModal(null); setSelected(null); }
 
   async function handleSave() {
     if (!form.name.trim()) { setFormError('Name is required.'); return; }
     setSaving(true); setFormError('');
     try {
-      const p = { ...form, monthly_cost: form.monthly_cost || null, renewal_date: form.renewal_date || null };
+      const p = { ...form, monthly_cost: form.monthly_cost || null, renewal_date: form.renewal_date || null, seats: form.seats ? Number(form.seats) : null, plan: form.plan?.trim() || null };
       if (modal === 'create') await api.create(p);
       else                    await api.update(selected.id, p);
       reload(); close();
@@ -67,10 +75,17 @@ export default function ToolsPage() {
     finally { setSaving(false); }
   }
 
+  async function handleDelete() {
+    setSaving(true);
+    try { await api.remove(selected.id); reload(); close(); }
+    catch (e) { setFormError(e.message); }
+    finally { setSaving(false); }
+  }
+
   return (
     <div>
       {/* Spend stat */}
-      <div className="stats-row" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
+      <div className="stats-row" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
         <div className="stat-card">
           <div className="stat-label">Monthly SaaS Spend</div>
           <div className="stat-val">€{totalSpend.toFixed(0)}</div>
@@ -80,6 +95,11 @@ export default function ToolsPage() {
           <div className="stat-label">Active Tools</div>
           <div className="stat-val">{(tools ?? []).filter(t => !t.is_deprecated).length}</div>
           <div className="stat-sub">In use</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Seats Used</div>
+          <div className="stat-val">{usedSeats} / {totalSeats}</div>
+          <div className="stat-sub">{Math.max(totalSeats - usedSeats, 0)} available</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Deprecated</div>
@@ -106,49 +126,84 @@ export default function ToolsPage() {
 
         {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
 
-        <table>
-          <thead>
-            <tr>{['Name', 'Category', 'Vendor', 'Monthly Cost', 'Renewal', 'Status'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr>
-          </thead>
-          <tbody>
-            {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={7} className="empty-row">No tools found.</td></tr>}
-            {filtered.map(t => {
-              const warn = renewalWarning(t.renewal_date);
-              return (
-                <tr key={t.id} style={{ opacity: t.is_deprecated ? 0.45 : 1 }}>
-                  <td><span className="av-name">{t.name}</span></td>
-                  <td>{t.category ? <span className="chip">{t.category}</span> : '—'}</td>
-                  <td style={{ color: 'var(--text2)', fontSize: 12 }}>{t.vendor ?? '—'}</td>
-                  <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, fontWeight: 700 }}>
-                    {t.monthly_cost ? `€${Number(t.monthly_cost).toFixed(2)}` : '—'}
-                  </td>
-                  <td>
-                    {t.renewal_date
-                      ? <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{t.renewal_date.slice(0, 10)}</span>
-                          {warn && <span className={`badge ${warn.cls}`}>{warn.label}</span>}
-                        </div>
-                      : '—'}
-                  </td>
-                  <td>
-                    <span className={`badge ${t.is_deprecated ? 'badge-gray' : 'badge-green'}`}>
-                      {t.is_deprecated ? 'Deprecated' : 'Active'}
-                    </span>
-                  </td>
-                  <td className="td-actions">
+        {loading && <div style={{ padding: '24px 18px', color: 'var(--text2)', fontSize: 13 }}>Loading…</div>}
+        {!loading && filtered.length === 0 && <div style={{ padding: '24px 18px', color: 'var(--text2)', fontSize: 13 }}>No tools found.</div>}
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14, padding: '14px 18px' }}>
+          {filtered.map(t => {
+            const warn = renewalWarning(t.renewal_date);
+            const members = Array.isArray(t.members) ? t.members : [];
+            const used = Number(t.used ?? 0);
+            const seats = t.seats != null ? Number(t.seats) : null;
+            const available = seats != null ? Math.max(seats - used, 0) : null;
+            const full = seats != null && available === 0;
+            return (
+              <div key={t.id} className="tool-card" style={{ opacity: t.is_deprecated ? 0.5 : 1 }}>
+                {/* header */}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
+                  <div className="tool-icon"><i className="ti ti-apps" /></div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text1)' }}>{t.name}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text2)' }}>
+                      {t.category || 'Uncategorized'}{seats != null ? ` · ${seats} seats` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
                     <ActionMenu items={[
-                      { label: 'Edit',       icon: 'ti-pencil',    onClick: () => openEdit(t),       disabled: t.is_deprecated },
-                      { label: 'Assign',     icon: 'ti-user-plus', onClick: () => openAssign(t),     disabled: t.is_deprecated },
+                      { label: 'Assign Seat', icon: 'ti-user-plus', onClick: () => openAssign(t), disabled: t.is_deprecated || full },
+                      { label: 'Edit',        icon: 'ti-pencil',    onClick: () => openEdit(t),   disabled: t.is_deprecated },
                       { divider: true },
-                      { label: 'Deprecate',  icon: 'ti-archive',   onClick: () => openDeprecate(t),  danger: true, disabled: t.is_deprecated },
+                      { label: 'Deprecate',   icon: 'ti-archive',   onClick: () => openDeprecate(t), disabled: t.is_deprecated },
+                      { label: 'Delete',      icon: 'ti-trash',     onClick: () => openDelete(t), danger: true },
                     ]} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    <div style={{ fontSize: 15, fontWeight: 800, fontFamily: "'IBM Plex Mono',monospace" }}>
+                      {t.monthly_cost ? `€${Number(t.monthly_cost).toFixed(0)}` : '—'}<span style={{ fontSize: 10, color: 'var(--text2)', fontWeight: 600 }}>/mo</span>
+                    </div>
+                    
+                  </div>
+                </div>
+
+                {/* members + seat usage */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    {members.slice(0, 5).map((m, i) => (
+                      <div key={m.id} title={m.name} className="tool-av"
+                           style={{ background: AV_COLORS[i % AV_COLORS.length], marginLeft: i === 0 ? 0 : -8 }}>
+                        {initials(m.name)}
+                      </div>
+                    ))}
+                    {members.length > 5 && <div className="tool-av tool-av-more" style={{ marginLeft: -8 }}>+{members.length - 5}</div>}
+                    {members.length === 0 && <span style={{ fontSize: 11, color: 'var(--text2)' }}>No members yet</span>}
+                  </div>
+                  {seats != null
+                    ? <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: full ? '#991b1b' : 'var(--text1)' }}>{used}/{seats}<span style={{ fontSize: 11, color: 'var(--text2)', fontWeight: 600 }}> used</span></div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: full ? '#991b1b' : '#16a34a', marginTop: 2 }}>
+                          {full ? 'No seats left' : `${available} available`}
+                        </div>
+                      </div>
+                    : <span style={{ fontSize: 12, color: 'var(--text2)' }}>{used} assigned</span>}
+                </div>
+
+                {/* footer */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    {t.plan
+                      ? <span className="tool-plan">{t.plan}</span>
+                      : <span style={{ fontSize: 11, color: 'var(--text2)' }}>—</span>}
+                    {t.is_deprecated && <span className="badge badge-gray" style={{ fontSize: 10 }}>Deprecated</span>}
+                  </div>
+                  {t.renewal_date && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 12, color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>Renews {t.renewal_date.slice(0, 10)}</span>
+                      {warn && <span className={`badge ${warn.cls}`} style={{ fontSize: 9 }}>{warn.label}</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {(modal === 'create' || modal === 'edit') && (
@@ -159,6 +214,10 @@ export default function ToolsPage() {
             <div className="form-row">
               <div className="form-group"><label>Category</label><input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="Communication" /></div>
               <div className="form-group"><label>Vendor</label><input value={form.vendor} onChange={e => setForm(f => ({ ...f, vendor: e.target.value }))} placeholder="Salesforce" /></div>
+            </div>
+            <div className="form-row">
+              <div className="form-group"><label>Total Seats</label><input type="number" min="0" value={form.seats} onChange={e => setForm(f => ({ ...f, seats: e.target.value }))} placeholder="e.g. 30" /></div>
+              <div className="form-group"><label>Plan</label><input value={form.plan} onChange={e => setForm(f => ({ ...f, plan: e.target.value }))} placeholder="Pro, Team, Business…" /></div>
             </div>
             <div className="form-row">
               <div className="form-group"><label>Monthly Cost (€)</label><input type="number" value={form.monthly_cost} onChange={e => setForm(f => ({ ...f, monthly_cost: e.target.value }))} /></div>
@@ -173,9 +232,14 @@ export default function ToolsPage() {
       )}
 
       {modal === 'assign' && (
-        <Modal title={`Assign User — ${selected?.name}`} onClose={close}>
+        <Modal title={`Assign Seat — ${selected?.name}`} onClose={close}>
           <div className="modal-body">
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+            {selected?.seats != null && (
+              <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 14 }}>
+                <strong style={{ color: 'var(--text1)' }}>{Math.max(Number(selected.seats) - Number(selected.used ?? 0), 0)}</strong> of {selected.seats} seats available
+              </div>
+            )}
             <div className="form-group">
               <label>Employee</label>
               <select value={assignEmpId} onChange={e => setAssignEmpId(e.target.value)}>
@@ -201,6 +265,21 @@ export default function ToolsPage() {
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>
             <button className="btn btn-danger" onClick={handleDeprecate} disabled={saving}>{saving ? 'Deprecating…' : 'Deprecate'}</button>
+          </div>
+        </Modal>
+      )}
+
+      {modal === 'delete' && (
+        <Modal title="Delete Tool" onClose={close}>
+          <div className="modal-body">
+            {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+            <p style={{ fontSize: 13, color: 'var(--text1)', lineHeight: 1.6 }}>
+              Permanently delete <strong>{selected?.name}</strong>? This removes the tool and all its seat assignments. This cannot be undone.
+            </p>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>Cancel</button>
+            <button className="btn btn-danger" onClick={handleDelete} disabled={saving}>{saving ? 'Deleting…' : 'Delete Tool'}</button>
           </div>
         </Modal>
       )}

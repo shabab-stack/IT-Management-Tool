@@ -2,13 +2,27 @@ import { pool } from '../../config/db.js';
 
 export async function list() {
   const { rows } = await pool.query(
-    `SELECT * FROM employees WHERE deleted_at IS NULL ORDER BY first_name, last_name, full_name`
+    `SELECT e.*,
+            COALESCE(array_agg(ta.tool_id) FILTER (WHERE ta.revoked_at IS NULL), '{}') AS tool_ids
+       FROM employees e
+       LEFT JOIN tool_assignments ta ON ta.employee_id = e.id
+      WHERE e.deleted_at IS NULL
+      GROUP BY e.id
+      ORDER BY e.first_name, e.last_name, e.full_name`
   );
   return rows;
 }
 
 export async function getById(id) {
-  const { rows } = await pool.query(`SELECT * FROM employees WHERE id=$1 AND deleted_at IS NULL`, [id]);
+  const { rows } = await pool.query(
+    `SELECT e.*,
+            COALESCE(array_agg(ta.tool_id) FILTER (WHERE ta.revoked_at IS NULL), '{}') AS tool_ids
+       FROM employees e
+       LEFT JOIN tool_assignments ta ON ta.employee_id = e.id
+      WHERE e.id=$1 AND e.deleted_at IS NULL
+      GROUP BY e.id`,
+    [id]
+  );
   if (!rows[0]) { const e = new Error('Not found'); e.status = 404; throw e; }
   return rows[0];
 }
@@ -61,23 +75,55 @@ export async function update(id, data) {
     ? `${first_name} ${last_name}`.trim()
     : full_name ?? null;
 
-  const { rows } = await pool.query(
-    `UPDATE employees SET
-       full_name       = COALESCE($1, full_name),
-       first_name      = COALESCE($2, first_name),
-       last_name       = COALESCE($3, last_name),
-       email           = COALESCE($4, email),
-       department      = COALESCE($5, department),
-       job_title       = COALESCE($6, job_title),
-       status          = COALESCE($7, status),
-       macos_username  = COALESCE($8, macos_username),
-       start_date      = COALESCE($9, start_date),
-       updated_at      = NOW()
-     WHERE id=$10 AND deleted_at IS NULL RETURNING *`,
-    [computed_full, first_name, last_name, email, department, job_title, status, macos_username, start_date || null, id]
-  );
-  if (!rows[0]) { const e = new Error('Not found'); e.status = 404; throw e; }
-  return rows[0];
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const { rows } = await client.query(
+      `UPDATE employees SET
+         full_name       = COALESCE($1, full_name),
+         first_name      = COALESCE($2, first_name),
+         last_name       = COALESCE($3, last_name),
+         email           = COALESCE($4, email),
+         department      = COALESCE($5, department),
+         job_title       = COALESCE($6, job_title),
+         status          = COALESCE($7, status),
+         macos_username  = COALESCE($8, macos_username),
+         start_date      = COALESCE($9, start_date),
+         updated_at      = NOW()
+       WHERE id=$10 AND deleted_at IS NULL RETURNING *`,
+      [computed_full, first_name, last_name, email, department, job_title, status, macos_username, start_date || null, id]
+    );
+    if (!rows[0]) { const e = new Error('Not found'); e.status = 404; throw e; }
+
+    // Reconcile tool assignments when an explicit list is provided.
+    if (Array.isArray(data.tool_ids)) {
+      const wanted = data.tool_ids;
+      // Revoke tools no longer selected
+      await client.query(
+        `UPDATE tool_assignments SET revoked_at = NOW()
+          WHERE employee_id = $1 AND revoked_at IS NULL
+            AND NOT (tool_id = ANY($2::uuid[]))`,
+        [id, wanted]
+      );
+      // Add / re-activate selected tools
+      for (const toolId of wanted) {
+        await client.query(
+          `INSERT INTO tool_assignments (tool_id, employee_id) VALUES ($1,$2)
+           ON CONFLICT (tool_id, employee_id) DO UPDATE SET revoked_at = NULL`,
+          [toolId, id]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+    return rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function softDelete(id) {

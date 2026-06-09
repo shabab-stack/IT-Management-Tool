@@ -1,7 +1,13 @@
 import { pool } from '../../config/db.js';
+import { sendMail, ticketReplyEmail } from '../../services/email.js';
 
 // SLA deadlines by priority (hours)
 const SLA_HOURS = { CRITICAL: 4, HIGH: 8, MEDIUM: 24, LOW: 72 };
+
+function kindForRole(role) {
+  if (!role) return 'SYSTEM';
+  return role === 'READ_ONLY' ? 'EMPLOYEE' : 'IT';
+}
 
 export async function list() {
   const { rows } = await pool.query(`SELECT * FROM tickets ORDER BY created_at DESC`);
@@ -49,9 +55,30 @@ export async function update(id, data, user) {
 }
 
 export async function addMessage(ticketId, { body, is_internal = false }, user) {
+  const author_kind = kindForRole(user.role);
   const { rows } = await pool.query(
-    `INSERT INTO ticket_messages (ticket_id, author_id, body, is_internal) VALUES ($1,$2,$3,$4) RETURNING *`,
-    [ticketId, user.id, body, is_internal]
+    `INSERT INTO ticket_messages (ticket_id, author_id, body, is_internal, author_kind)
+     VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+    [ticketId, user.id, body, is_internal, author_kind]
   );
+
+  // Notify the employee by email when IT posts a public (non-internal) reply.
+  if (!is_internal && author_kind === 'IT') {
+    const { rows: [info] } = await pool.query(
+      `SELECT t.title, e.full_name, e.email
+         FROM tickets t JOIN employees e ON e.id = t.reporter_id
+        WHERE t.id = $1`,
+      [ticketId]
+    );
+    if (info?.email) {
+      const portalUrl = `${process.env.CLIENT_URL ?? 'http://localhost:5173'}/my`;
+      sendMail({
+        to: info.email,
+        subject: `New reply on your ticket — ${info.title}`,
+        html: ticketReplyEmail({ employee: info, ticket: info, message: body, portalUrl }),
+      }).catch(err => console.error('Ticket reply email failed:', err.message));
+    }
+  }
+
   return rows[0];
 }

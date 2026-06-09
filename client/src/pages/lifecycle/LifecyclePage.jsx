@@ -121,35 +121,80 @@ export default function LifecyclePage() {
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
             <div className="form-group">
               <label>Employee *</label>
-              <select value={empId} onChange={e => setEmpId(e.target.value)}>
+              <select value={empId} onChange={e => { setEmpId(e.target.value); setAssetIds([]); }}>
                 <option value="">Select active employee…</option>
                 {activeEmps.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>
             </div>
-            <div className="form-group">
-              <label>Assign Assets (available only)</label>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 140, overflowY: 'auto', padding: 10, background: 'var(--bg3)', borderRadius: 8, border: '1px solid var(--border2)' }}>
-                {availableAssets.length === 0 && <span style={{ fontSize: 12, color: 'var(--text2)' }}>No available assets.</span>}
-                {availableAssets.map(a => (
-                  <label key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, cursor: 'pointer', fontWeight: 400, textTransform: 'none', letterSpacing: 0, color: 'var(--text1)' }}>
-                    <input type="checkbox" checked={assetIds.includes(a.id)} onChange={() => toggleId(a.id, assetIds, setAssetIds)} style={{ width: 'auto' }} />
-                    {a.name} {a.model ? `(${a.model})` : ''}
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div className="form-group">
-              <label>Assign Tools</label>
-              <div className="tool-pills" style={{ marginTop: 4 }}>
-                {activeTools.length === 0 && <span style={{ fontSize: 12, color: 'var(--text2)' }}>No active tools.</span>}
-                {activeTools.map(t => (
-                  <label key={t.id} className={`tool-pill${toolIds.includes(t.id) ? ' selected' : ''}`}>
-                    <input type="checkbox" checked={toolIds.includes(t.id)} onChange={() => toggleId(t.id, toolIds, setToolIds)} />
-                    {t.name}
-                  </label>
-                ))}
-              </div>
-            </div>
+            {(() => {
+              const empDevices = empId ? (assets ?? []).filter(a => a.assigned_to === empId && a.status !== 'RETIRED') : [];
+              const hasDevices = empDevices.length > 0;
+              return (
+                <div className="form-group">
+                  <label>Assign Assets {hasDevices ? '(already assigned)' : '(available only)'}</label>
+                  {!empId ? (
+                    <div style={{ fontSize: 12, color: 'var(--text2)', padding: '10px', background: 'var(--bg3)', borderRadius: 8, border: '1px solid var(--border2)' }}>
+                      Select an employee first.
+                    </div>
+                  ) : hasDevices ? (
+                    <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '10px 12px', lineHeight: 1.5 }}>
+                      <i className="ti ti-info-circle" style={{ marginRight: 6 }} />
+                      This employee already has {empDevices.length} device{empDevices.length !== 1 ? 's' : ''} assigned — device selection is disabled.
+                      <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {empDevices.map(a => <span key={a.id} className="chip" style={{ fontSize: 10 }}>{a.name}{a.model ? ` · ${a.model}` : ''}</span>)}
+                      </div>
+                      <div style={{ marginTop: 6, fontSize: 11 }}>To assign a different device, unassign their current one in <strong>Assets</strong> first.</div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 140, overflowY: 'auto', padding: 10, background: 'var(--bg3)', borderRadius: 8, border: '1px solid var(--border2)' }}>
+                      {availableAssets.length === 0 && <span style={{ fontSize: 12, color: 'var(--text2)' }}>No available assets.</span>}
+                      {availableAssets.map(a => (
+                        <label key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, cursor: 'pointer', fontWeight: 400, textTransform: 'none', letterSpacing: 0, color: 'var(--text1)' }}>
+                          <input type="checkbox" checked={assetIds.includes(a.id)} onChange={() => toggleId(a.id, assetIds, setAssetIds)} style={{ width: 'auto' }} />
+                          {a.name} {a.model ? `(${a.model})` : ''}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            {(() => {
+              const selEmp = empId ? (employees ?? []).find(e => e.id === empId) : null;
+              const existingToolIds = (selEmp?.tool_ids ?? []).filter(Boolean);
+              const existingTools = existingToolIds.map(id => toolMap[id]).filter(Boolean);
+              return (
+                <div className="form-group">
+                  <label>Assign Tools</label>
+                  {existingTools.length > 0 && (
+                    <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '10px 12px', lineHeight: 1.5, marginBottom: 8 }}>
+                      <i className="ti ti-info-circle" style={{ marginRight: 6 }} />
+                      This employee already has {existingTools.length} tool{existingTools.length !== 1 ? 's' : ''}:
+                      <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {existingTools.map(t => <span key={t.id} className="chip" style={{ fontSize: 10 }}>{t.name}</span>)}
+                      </div>
+                      <div style={{ marginTop: 6, fontSize: 11 }}>You can still add more below.</div>
+                    </div>
+                  )}
+                  <div className="tool-pills" style={{ marginTop: 4 }}>
+                    {activeTools.length === 0 && <span style={{ fontSize: 12, color: 'var(--text2)' }}>No active tools.</span>}
+                    {activeTools.map(t => {
+                      const already = existingToolIds.includes(t.id);
+                      return (
+                        <label key={t.id}
+                          className={`tool-pill${already || toolIds.includes(t.id) ? ' selected' : ''}`}
+                          style={already ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                          title={already ? 'Already assigned to this employee' : undefined}>
+                          <input type="checkbox" disabled={already} checked={already || toolIds.includes(t.id)}
+                            onChange={() => !already && toggleId(t.id, toolIds, setToolIds)} />
+                          {t.name}{already ? ' ✓' : ''}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>

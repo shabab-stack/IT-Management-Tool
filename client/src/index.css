@@ -157,6 +157,25 @@ textarea:focus-visible{
 .user-info{flex:1;min-width:0;}
 .user-name{font-size:12px;font-weight:600;color:var(--white);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .user-role{font-size:10px;color:rgba(255,255,255,.64);}
+.logout-btn{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:100%;
+  margin-top:10px;
+  padding:9px 12px;
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:8px;
+  color:var(--white);
+  font-size:12px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background .15s,border-color .15s;
+}
+.logout-btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.30);}
+.logout-btn .ti{font-size:15px;}
 
 /* ── MAIN ── */
 .main{
@@ -183,6 +202,39 @@ textarea:focus-visible{
 .topbar-title{font-size:16px;font-weight:700;color:var(--black);}
 .topbar-sub{font-size:12px;color:var(--text2);font-family:'IBM Plex Mono',monospace;}
 .topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.bell-btn{
+  position:relative;
+  width:38px;
+  height:38px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--white);
+  border:1px solid var(--border2);
+  border-radius:9px;
+  cursor:pointer;
+  color:var(--black);
+  transition:background .15s,border-color .15s,color .15s;
+}
+.bell-btn:hover{background:var(--primary-soft);border-color:rgba(88,27,78,.34);color:var(--primary);}
+.bell-btn .ti{font-size:19px;line-height:1;}
+.bell-badge{
+  position:absolute;
+  top:-5px;
+  right:-5px;
+  background:#dc2626;
+  color:#fff;
+  border:2px solid var(--white);
+  border-radius:9999px;
+  font-size:9px;
+  font-weight:800;
+  min-width:18px;
+  height:18px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:0 4px;
+}
 .content{
   flex:1;
   overflow-y:auto;
@@ -364,7 +416,8 @@ td:has(> input[type="checkbox"]){
 tr:last-child td{border-bottom:none;}
 tbody tr{height:56px;transition:background .16s;}
 tbody tr:hover td{background:var(--primary-soft);}
-tbody tr.row-selected td{background:var(--primary-soft);box-shadow:inset 3px 0 0 var(--primary);}
+tbody tr.row-selected td{background:var(--primary-soft);}
+tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
 .person-cell{display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden;}
 .person-cell > div:last-child{overflow:hidden;min-width:0;}
 .av{
@@ -380,8 +433,41 @@ tbody tr.row-selected td{background:var(--primary-soft);box-shadow:inset 3px 0 0
   color:var(--white);
   background:var(--primary);
 }
-.av-name{font-size:12px;font-weight:700;color:var(--black);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;}
-.av-sub{font-size:10px;color:var(--text2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;}
+/* Tool / subscription cards */
+.tool-card{
+  background:var(--white);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:20px;
+  transition:box-shadow .15s,border-color .15s,transform .15s;
+}
+.tool-card:hover{box-shadow:0 10px 28px rgba(0,0,0,.09);border-color:var(--border2);transform:translateY(-2px);}
+.tool-icon{
+  width:44px;height:44px;flex-shrink:0;
+  border-radius:12px;
+  background:var(--primary-soft);
+  display:flex;align-items:center;justify-content:center;
+  color:var(--primary);font-size:20px;
+}
+.tool-av{
+  width:28px;height:28px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:9px;font-weight:800;color:#fff;
+  border:2px solid var(--white);flex-shrink:0;
+  box-shadow:0 1px 2px rgba(0,0,0,.12);
+}
+.tool-av-more{background:var(--text2);}
+.tool-plan{
+  display:inline-block;
+  font-size:11px;font-weight:700;
+  color:var(--primary);
+  background:var(--primary-soft);
+  border-radius:9999px;
+  padding:3px 11px;
+}
+
+.av-name{font-size:12px;font-weight:700;color:var(--black);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.av-sub{font-size:10px;color:var(--text2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* keep old action-btn for non-table uses (modals, etc.) */
 .action-btn{
   padding:4px 10px;

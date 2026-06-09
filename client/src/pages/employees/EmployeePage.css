@@ -1,12 +1,2 @@
-.tb-main{
- 
-    
-}
-.tb-body td{
-   
-    width: 100%;
-}
-.tb-body th {
-    width: 100%;
-   
-}
+/* Employees table uses a <colgroup> for fixed column widths (see EmployeesPage.jsx). */
+.tb-main { table-layout: fixed; width: 100%; }

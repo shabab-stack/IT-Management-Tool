@@ -1,4 +1,5 @@
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
+// VITE_API_URL is the API *origin* (no /api). Empty string => same-origin (calls go to /api via the web proxy).
+const BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000') + '/api';
 
 async function request(method, path, body) {
   const res = await fetch(`${BASE}${path}`, {
