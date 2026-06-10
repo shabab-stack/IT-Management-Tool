@@ -12,11 +12,13 @@ import M365Page from './pages/m365/M365Page.jsx';
 import LifecyclePage from './pages/lifecycle/LifecyclePage.jsx';
 import AuditPage from './pages/audit/AuditPage.jsx';
 import UsersPage from './pages/users/UsersPage.jsx';
+import EquipmentRequestsPage from './pages/equipment-requests/EquipmentRequestsPage.jsx';
 import PortalLayout from './pages/self/PortalLayout.jsx';
 import OverviewPage from './pages/self/OverviewPage.jsx';
 import DevicesPage from './pages/self/DevicesPage.jsx';
 import ToolsLicensesPage from './pages/self/ToolsLicensesPage.jsx';
 import MyTicketsPage from './pages/self/MyTicketsPage.jsx';
+import MyRequestsPage from './pages/self/MyRequestsPage.jsx';
 import HelpPage from './pages/self/HelpPage.jsx';
 import DevicePage from './pages/public/DevicePage.jsx';
 
@@ -58,8 +60,9 @@ export const router = createBrowserRouter([
               { index: true, element: <OverviewPage /> },
               { path: 'devices', element: <DevicesPage /> },
               { path: 'tools', element: <ToolsLicensesPage /> },
-              { path: 'tickets', element: <MyTicketsPage /> },
-              { path: 'help', element: <HelpPage /> },
+              { path: 'tickets',  element: <MyTicketsPage /> },
+              { path: 'requests', element: <MyRequestsPage /> },
+              { path: 'help',     element: <HelpPage /> },
             ],
           },
           {
@@ -72,8 +75,9 @@ export const router = createBrowserRouter([
               { path: 'tools',      element: <ToolsPage /> },
               { path: 'm365',       element: <M365Page /> },
               { path: 'lifecycle',  element: <LifecyclePage /> },
-              { path: 'audit',      element: <AuditPage /> },
-              { path: 'users',      element: <UsersPage /> },
+              { path: 'audit',               element: <AuditPage /> },
+              { path: 'equipment-requests',  element: <EquipmentRequestsPage /> },
+              { path: 'users',               element: <UsersPage /> },
             ],
           },
         ],

@@ -10,7 +10,12 @@ function kindForRole(role) {
 }
 
 export async function list() {
-  const { rows } = await pool.query(`SELECT * FROM tickets ORDER BY created_at DESC`);
+  const { rows } = await pool.query(
+    `SELECT t.*, u.full_name AS assignee_name
+     FROM tickets t
+     LEFT JOIN users u ON u.id = t.assignee_id
+     ORDER BY t.created_at DESC`
+  );
   return rows;
 }
 
@@ -23,7 +28,11 @@ export async function getById(id) {
 export async function messages(ticketId, user) {
   const showInternal = ['IT_ADMIN', 'IT_MANAGER'].includes(user.role);
   const { rows } = await pool.query(
-    `SELECT * FROM ticket_messages WHERE ticket_id=$1 ${showInternal ? '' : 'AND is_internal=FALSE'} ORDER BY created_at`,
+    `SELECT m.*, u.full_name AS author_name
+       FROM ticket_messages m
+       LEFT JOIN users u ON u.id = m.author_id
+      WHERE m.ticket_id=$1 ${showInternal ? '' : 'AND m.is_internal=FALSE'}
+      ORDER BY m.created_at`,
     [ticketId]
   );
   return rows;

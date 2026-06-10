@@ -45,6 +45,11 @@ export async function listUsers(req, res, next) {
   catch (err) { next(err); }
 }
 
+export async function listITStaff(req, res, next) {
+  try { res.json(await service.listITStaff()); }
+  catch (err) { next(err); }
+}
+
 export async function createUser(req, res, next) {
   try {
     const user = await service.createUser(req.body);

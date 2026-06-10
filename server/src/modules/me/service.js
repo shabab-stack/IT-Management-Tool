@@ -90,12 +90,12 @@ export async function getPortal(user) {
   };
 }
 
-/** Lightweight notification feed: unread replies + warranty warnings. */
+/** Lightweight notification feed: unread replies + warranty warnings + forwarded approvals. */
 export async function getNotifications(user) {
   const employee = await findEmployee(user);
   if (!employee) return { count: 0, items: [] };
 
-  const [replies, warranties] = await Promise.all([
+  const [replies, warranties, forwardedRequests] = await Promise.all([
     pool.query(
       `SELECT t.id AS ticket_id, t.title, count(m.*) AS n, max(m.created_at) AS last_at
          FROM tickets t
@@ -116,9 +116,21 @@ export async function getNotifications(user) {
         ORDER BY warranty_expires_at`,
       [employee.id]
     ),
+    pool.query(
+      `SELECT er.id, er.item_type, e.full_name AS requester_name, er.forwarded_at
+         FROM equipment_requests er
+         JOIN employees e ON e.id = er.employee_id
+        WHERE er.forwarded_to = $1 AND er.manager_status = 'PENDING'
+        ORDER BY er.forwarded_at DESC`,
+      [employee.id]
+    ),
   ]);
 
   const items = [
+    ...forwardedRequests.rows.map(r => ({
+      type: 'approval_request', request_id: r.id,
+      text: `${r.requester_name} needs your approval for: ${r.item_type}`, at: r.forwarded_at,
+    })),
     ...replies.rows.map(r => ({
       type: 'ticket_reply', ticket_id: r.ticket_id,
       text: `IT replied on “${r.title}”`, at: r.last_at,
@@ -129,6 +141,32 @@ export async function getNotifications(user) {
     })),
   ];
   return { count: items.length, items };
+}
+
+/** Requests forwarded to this employee for manager approval. */
+export async function getPendingApprovals(user) {
+  const employee = requireEmployee(await findEmployee(user));
+  const { rows } = await pool.query(
+    `SELECT er.*,
+            e.full_name   AS employee_name,
+            e.department  AS employee_department,
+            e.email       AS employee_email
+       FROM equipment_requests er
+       JOIN employees e ON e.id = er.employee_id
+      WHERE er.forwarded_to = $1
+      ORDER BY
+        CASE er.manager_status WHEN 'PENDING' THEN 0 ELSE 1 END,
+        er.forwarded_at DESC`,
+    [employee.id]
+  );
+  return rows;
+}
+
+/** Manager approves or rejects a forwarded request. */
+export async function managerDecide(user, requestId, { status, note }) {
+  const employee = requireEmployee(await findEmployee(user));
+  const eqService = await import('../equipment-requests/service.js');
+  return eqService.managerDecide(requestId, employee.id, { status, note });
 }
 
 /** Ensure the ticket belongs to the logged-in employee; returns {employee, ticket}. */
@@ -203,16 +241,51 @@ export async function createTicket(user, data) {
   return newTicket(employee, data);
 }
 
-/** Request new equipment or software (creates a routed ticket). */
-export async function requestItem(user, { kind, item, details, priority = 'MEDIUM' }) {
+/** Request equipment — goes to the equipment_requests queue, not tickets. */
+export async function requestItem(user, { item_type, quantity = 1, details, urgency = 'MEDIUM' }) {
   const employee = requireEmployee(await findEmployee(user));
-  const isHw = kind === 'HARDWARE';
-  return newTicket(employee, {
-    title: `${isHw ? 'Equipment' : 'Software'} request: ${item || 'Unspecified'}`,
-    description: details,
-    category: isHw ? 'Hardware Request' : 'Software Request',
-    priority,
-  });
+  if (!item_type || !item_type.trim()) {
+    const e = new Error('item_type is required'); e.status = 400; throw e;
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO equipment_requests (employee_id, item_type, quantity, details, urgency)
+     VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+    [employee.id, item_type.trim(), quantity, details ?? null, urgency]
+  );
+  return rows[0];
+}
+
+/** Employee views their own equipment request history. */
+export async function getMyRequests(user) {
+  const employee = requireEmployee(await findEmployee(user));
+  const { rows } = await pool.query(
+    `SELECT er.*, u.full_name AS reviewer_name
+       FROM equipment_requests er
+       LEFT JOIN users u ON u.id = er.reviewed_by
+      WHERE er.employee_id = $1
+      ORDER BY er.created_at DESC`,
+    [employee.id]
+  );
+  return rows;
+}
+
+export async function getBadgeCounts(user) {
+  const employee = await findEmployee(user);
+  if (!employee) return { tickets: 0, requests: 0 };
+  const [tickets, requests] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*) FROM tickets WHERE reporter_id=$1 AND status NOT IN ('RESOLVED','CLOSED')`,
+      [employee.id]
+    ),
+    pool.query(
+      `SELECT COUNT(*) FROM equipment_requests WHERE employee_id=$1 AND status='PENDING'`,
+      [employee.id]
+    ),
+  ]);
+  return {
+    tickets:  parseInt(tickets.rows[0].count),
+    requests: parseInt(requests.rows[0].count),
+  };
 }
 
 /** Report a problem with a specific assigned device. */

@@ -1,18 +1,39 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as self from '../../api/self.js';
+import { useAsync } from '../../hooks/useAsync.js';
 import Modal from '../../components/common/Modal.jsx';
 import { usePortal, PRIORITIES } from './shared.jsx';
+
+const MGR_STATUS_COLORS = {
+  PENDING:  { background: '#ede9fe', color: '#5b21b6' },
+  APPROVED: { background: '#d1fae5', color: '#065f46' },
+  REJECTED: { background: '#fee2e2', color: '#991b1b' },
+};
 
 export default function OverviewPage() {
   const navigate = useNavigate();
   const { employee, assets = [], tools = [], licenses = [], tickets = [], reload } = usePortal();
 
-  const [request, setRequest] = useState(null);  // { kind } | null
+  const { data: pendingApprovals, reload: reloadApprovals } = useAsync(self.getPendingApprovals);
+
+  const [request, setRequest] = useState(null);
   const [reqForm, setReqForm] = useState({ item: '', details: '', priority: 'MEDIUM' });
   const [profileOpen, setProfileOpen] = useState(false);
   const [profForm, setProfForm] = useState({ preferred_name: '', phone: '' });
+  const [approvalModal, setApprovalModal] = useState(null);
+  const [approvalNote, setApprovalNote]   = useState('');
   const [busy, setBusy] = useState(false);
+
+  async function submitApproval(status) {
+    setBusy(true);
+    try {
+      await self.managerDecide(approvalModal.id, { status, note: approvalNote });
+      setApprovalModal(null);
+      reloadApprovals();
+    } catch (e) { alert(e.message); }
+    finally { setBusy(false); }
+  }
 
   const openTickets = tickets.filter(t => !['RESOLVED', 'CLOSED'].includes(t.status)).length;
 
@@ -48,6 +69,41 @@ export default function OverviewPage() {
         <Stat label="M365 Licenses" value={licenses.length} />
         <Stat label="Open Tickets" value={openTickets} />
       </div>
+
+      {/* Pending approvals — only visible when requests have been forwarded to this employee */}
+      {(pendingApprovals ?? []).length > 0 && (
+        <div className="section">
+          <div className="section-header">
+            <i className="ti ti-shield-check" style={{ color: 'var(--primary)', fontSize: 16 }} />
+            <div className="section-title">Pending Approvals</div>
+            <div className="section-sub">
+              <span className="badge badge-red" style={{ fontSize: 10 }}>{pendingApprovals.filter(r => r.manager_status === 'PENDING').length} awaiting your decision</span>
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {pendingApprovals.map((r, i, arr) => (
+              <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px', borderBottom: i < arr.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                <div style={{ width: 36, height: 36, borderRadius: 8, background: 'var(--primary-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <i className="ti ti-package" style={{ color: 'var(--primary)', fontSize: 16 }} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700 }}>{r.item_type}{r.quantity > 1 ? ` × ${r.quantity}` : ''}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2 }}>
+                    Requested by <strong>{r.employee_name}</strong> · {r.employee_department}
+                    {r.details && <span> · {r.details}</span>}
+                  </div>
+                </div>
+                <span className="badge" style={{ fontSize: 10, ...MGR_STATUS_COLORS[r.manager_status] }}>{r.manager_status}</span>
+                {r.manager_status === 'PENDING' && (
+                  <button className="btn btn-primary" style={{ fontSize: 11 }} onClick={() => { setApprovalNote(''); setApprovalModal(r); }}>
+                    Review
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Profile */}
       <div className="section">
@@ -127,6 +183,39 @@ export default function OverviewPage() {
             <button className="btn btn-ghost" onClick={() => setRequest(null)}>Cancel</button>
             <button className="btn btn-primary" onClick={submitRequest} disabled={busy || !reqForm.item.trim()}>
               {busy ? 'Sending…' : 'Submit Request'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Manager approval modal */}
+      {approvalModal && (
+        <Modal title="Review Equipment Request" onClose={() => setApprovalModal(null)}>
+          <div className="modal-body">
+            <div style={{ background: 'var(--bg3)', borderRadius: 8, padding: '12px 14px', marginBottom: 16 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{approvalModal.item_type}{approvalModal.quantity > 1 ? ` × ${approvalModal.quantity}` : ''}</div>
+              <div style={{ fontSize: 12, color: 'var(--text2)' }}>Requested by <strong>{approvalModal.employee_name}</strong> · {approvalModal.employee_department}</div>
+              {approvalModal.details && (
+                <div style={{ fontSize: 12, color: '#111', marginTop: 8, padding: '8px 10px', background: '#f3f4f6', borderRadius: 6, lineHeight: 1.5 }}>
+                  "{approvalModal.details}"
+                </div>
+              )}
+            </div>
+            <div className="form-group">
+              <label>Your note (optional)</label>
+              <textarea value={approvalNote} onChange={e => setApprovalNote(e.target.value)}
+                placeholder="Add context for IT, e.g. I confirm this is needed for the project…"
+                style={{ minHeight: 80 }} />
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={() => setApprovalModal(null)}>Cancel</button>
+            <button className="btn btn-ghost" style={{ color: '#991b1b', borderColor: '#fca5a5' }}
+              onClick={() => submitApproval('REJECTED')} disabled={busy}>
+              <i className="ti ti-x" /> Reject
+            </button>
+            <button className="btn btn-primary" onClick={() => submitApproval('APPROVED')} disabled={busy}>
+              <i className="ti ti-check" /> {busy ? 'Saving…' : 'Approve'}
             </button>
           </div>
         </Modal>

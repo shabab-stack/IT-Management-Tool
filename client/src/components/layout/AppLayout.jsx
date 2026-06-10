@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
 import * as self from '../../api/self.js';
+import * as dashboardApi from '../../api/dashboard.js';
 
 function NotificationBell() {
   const navigate = useNavigate();
@@ -38,8 +39,8 @@ function NotificationBell() {
             ? <div style={{ padding: '18px 14px', fontSize: 12, color: 'var(--text2)', textAlign: 'center' }}>You’re all caught up.</div>
             : data.items.map((n, i) => (
                 <button key={i} onClick={() => { setOpen(false); navigate('/my'); }}
-                  style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
-                  <i className={`ti ${n.type === 'ticket_reply' ? 'ti-message-dots' : 'ti-shield-exclamation'}`} style={{ color: 'var(--primary)', fontSize: 15, marginTop: 1 }} />
+                  style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: n.type === 'approval_request' ? '#faf5ff' : 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
+                  <i className={`ti ${n.type === 'ticket_reply' ? 'ti-message-dots' : n.type === 'approval_request' ? 'ti-shield-check' : 'ti-shield-exclamation'}`} style={{ color: n.type === 'approval_request' ? '#7c3aed' : 'var(--primary)', fontSize: 15, marginTop: 1 }} />
                   <span style={{ fontSize: 12, color: 'var(--text1)', lineHeight: 1.4 }}>{n.text}</span>
                 </button>
               ))}
@@ -57,8 +58,9 @@ const EMPLOYEE_NAV_SECTIONS = [
       { to: '/my', icon: 'ti-home', label: 'Overview', end: true },
       { to: '/my/devices', icon: 'ti-device-laptop', label: 'My Devices' },
       { to: '/my/tools', icon: 'ti-apps', label: 'Tools & Licenses' },
-      { to: '/my/tickets', icon: 'ti-ticket', label: 'Support Tickets' },
-      { to: '/my/help', icon: 'ti-help-circle', label: 'Help & FAQ' },
+      { to: '/my/tickets',  icon: 'ti-ticket',         label: 'Support Tickets' },
+      { to: '/my/requests', icon: 'ti-package-import', label: 'Equipment Requests' },
+      { to: '/my/help',     icon: 'ti-help-circle',    label: 'Help & FAQ' },
     ],
   },
 ];
@@ -88,8 +90,9 @@ const NAV_SECTIONS = [
   {
     label: 'Support',
     items: [
-      { to: '/tickets', icon: 'ti-ticket', label: 'IT Tickets' },
-      { to: '/audit',   icon: 'ti-shield-check', label: 'Audit Log' },
+      { to: '/tickets',            icon: 'ti-ticket',         label: 'IT Tickets' },
+      { to: '/equipment-requests', icon: 'ti-package-import', label: 'Equipment Requests' },
+      { to: '/audit',              icon: 'ti-shield-check',   label: 'Audit Log' },
     ],
   },
 ];
@@ -103,12 +106,14 @@ const PANEL_META = {
   m365:       { title: 'Microsoft 365 & Access', sub: 'Licenses, groups, mailboxes & access reviews' },
   lifecycle:  { title: 'Lifecycle Workflow',     sub: 'Onboarding & offboarding events' },
   audit:      { title: 'Audit Log',              sub: 'Immutable activity record — all mutations logged' },
-  users:      { title: 'IT Staff Users',         sub: 'Platform access — people who can log in here' },
+  users:                { title: 'IT Staff Users',         sub: 'Platform access — people who can log in here' },
+  'equipment-requests': { title: 'Equipment Requests',     sub: 'Pending and reviewed equipment requests from employees' },
   my:           { title: 'My Workspace',     sub: 'Your IT overview, profile & quick actions' },
   'my/devices': { title: 'My Devices',       sub: 'Hardware assigned to you' },
   'my/tools':   { title: 'Tools & Licenses', sub: 'Software and M365 licenses assigned to you' },
-  'my/tickets': { title: 'Support Tickets',  sub: 'Raise and track your IT requests' },
-  'my/help':    { title: 'Help & FAQ',       sub: 'Quick answers to common questions' },
+  'my/tickets':  { title: 'Support Tickets',     sub: 'Raise and track your IT requests' },
+  'my/requests': { title: 'Equipment Requests', sub: 'Request hardware or peripherals from IT' },
+  'my/help':     { title: 'Help & FAQ',          sub: 'Quick answers to common questions' },
 };
 
 export default function AppLayout() {
@@ -118,6 +123,27 @@ export default function AppLayout() {
 
   const isEmployee = user?.role === 'READ_ONLY';
   const navSections = isEmployee ? EMPLOYEE_NAV_SECTIONS : NAV_SECTIONS;
+
+  const [badges, setBadges] = useState({});
+  useEffect(() => {
+    let alive = true;
+    async function loadBadges() {
+      try {
+        const counts = isEmployee
+          ? await self.getBadgeCounts()
+          : await dashboardApi.getBadgeCounts();
+        if (!alive) return;
+        if (isEmployee) {
+          setBadges({ '/my/tickets': counts.tickets, '/my/requests': counts.requests });
+        } else {
+          setBadges({ '/tickets': counts.tickets, '/equipment-requests': counts.requests });
+        }
+      } catch { /* ignore */ }
+    }
+    loadBadges();
+    const id = setInterval(loadBadges, 60000);
+    return () => { alive = false; clearInterval(id); };
+  }, [isEmployee]);
 
   const segment = location.pathname.replace('/', '') || (isEmployee ? 'my' : 'dashboard');
   const meta = PANEL_META[segment] ?? (isEmployee ? PANEL_META.my : PANEL_META.dashboard);
@@ -146,17 +172,21 @@ export default function AppLayout() {
         {navSections.map(section => (
           <div key={section.label} className="nav-section">
             <div className="nav-label">{section.label}</div>
-            {section.items.map(item => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-              >
-                <i className={`ti ${item.icon}`} />
-                {item.label}
-              </NavLink>
-            ))}
+            {section.items.map(item => {
+              const count = badges[item.to] || 0;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+                >
+                  <i className={`ti ${item.icon}`} />
+                  {item.label}
+                  {count > 0 && <span className="nav-badge">{count > 99 ? '99+' : count}</span>}
+                </NavLink>
+              );
+            })}
           </div>
         ))}
 

@@ -6,7 +6,8 @@ import * as ctrl from './controller.js';
 const router = Router();
 router.use(authenticate, authorize('read'));
 
-router.get('/kpis', ctrl.kpis);                // FR-DASH-01
-router.get('/export/:module', ctrl.csvExport); // FR-DASH-03
+router.get('/kpis', ctrl.kpis);
+router.get('/badge-counts', ctrl.badgeCounts);
+router.get('/export/:module', ctrl.csvExport);
 
 export default router;

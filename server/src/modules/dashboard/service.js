@@ -18,6 +18,17 @@ export async function kpis() {
   };
 }
 
+export async function getBadgeCounts() {
+  const [tickets, requests] = await Promise.all([
+    pool.query(`SELECT COUNT(*) FROM tickets WHERE status NOT IN ('RESOLVED','CLOSED')`),
+    pool.query(`SELECT COUNT(*) FROM equipment_requests WHERE status='PENDING'`),
+  ]);
+  return {
+    tickets:  parseInt(tickets.rows[0].count),
+    requests: parseInt(requests.rows[0].count),
+  };
+}
+
 function toCsv(rows) {
   if (!rows.length) return '';
   const headers = Object.keys(rows[0]).join(',');

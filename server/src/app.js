@@ -13,6 +13,7 @@ import dashboardRoutes from './modules/dashboard/routes.js';
 import auditRoutes from './modules/audit/routes.js';
 import publicRoutes from './modules/public/routes.js';
 import meRoutes from './modules/me/routes.js';
+import equipmentRequestRoutes from './modules/equipment-requests/routes.js';
 import { auditTrail } from './middleware/auditTrail.js';
 
 const app = express();
@@ -37,6 +38,7 @@ app.use('/api/lifecycle', lifecycleRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/me', meRoutes);
+app.use('/api/equipment-requests', equipmentRequestRoutes);
 
 app.use(errorHandler);
 

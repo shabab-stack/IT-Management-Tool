@@ -1,4 +1,5 @@
 import { pool } from '../../config/db.js';
+import { inviteEmployee } from '../auth/service.js';
 
 export async function list() {
   const { rows } = await pool.query(
@@ -60,6 +61,10 @@ export async function create(data) {
     }
 
     await client.query('COMMIT');
+
+    // Fire-and-forget: send portal invite email. Never block employee creation on email failure.
+    inviteEmployee(emp.id).catch(err => console.error('Auto-invite failed:', err.message));
+
     return emp;
   } catch (err) {
     await client.query('ROLLBACK');

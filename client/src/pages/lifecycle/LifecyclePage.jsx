@@ -121,7 +121,7 @@ export default function LifecyclePage() {
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
             <div className="form-group">
               <label>Employee *</label>
-              <select value={empId} onChange={e => { setEmpId(e.target.value); setAssetIds([]); }}>
+              <select value={empId} onChange={e => { setEmpId(e.target.value); setAssetIds([]); setToolIds([]); }}>
                 <option value="">Select active employee…</option>
                 {activeEmps.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>

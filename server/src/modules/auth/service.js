@@ -100,6 +100,13 @@ export async function listUsers() {
   return rows;
 }
 
+export async function listITStaff() {
+  const { rows } = await pool.query(
+    `SELECT id, full_name, email, role FROM users WHERE role != 'READ_ONLY' AND is_active = TRUE ORDER BY full_name`
+  );
+  return rows;
+}
+
 export async function createUser({ email, password, full_name, role }) {
   if (!email || !password || !full_name || !role) {
     const e = new Error('email, password, full_name and role are required'); e.status = 400; throw e;

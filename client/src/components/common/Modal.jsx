@@ -1,6 +1,6 @@
 export default function Modal({ title, onClose, children, icon }) {
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           {icon && <span style={{ fontSize: 18, color: 'var(--primary)' }}>{icon}</span>}
