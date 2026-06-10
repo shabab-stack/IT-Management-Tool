@@ -9,7 +9,18 @@ async function appendEvent(employeeId, eventType, payload, actorId) {
 }
 
 export async function listEvents() {
-  const { rows } = await pool.query(`SELECT * FROM lifecycle_events ORDER BY created_at DESC`);
+  const { rows } = await pool.query(`
+    SELECT le.*,
+           e.full_name   AS employee_name,
+           e.email       AS employee_email,
+           e.department  AS employee_department,
+           e.job_title   AS employee_job_title,
+           u.full_name   AS actor_name,
+           u.email       AS actor_email
+      FROM lifecycle_events le
+      LEFT JOIN employees e ON e.id = le.employee_id
+      LEFT JOIN users     u ON u.id = le.actor_id
+     ORDER BY le.created_at DESC`);
   return rows;
 }
 

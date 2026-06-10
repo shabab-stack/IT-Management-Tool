@@ -1,21 +1,156 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
-import Badge from './../../components/common/Badge.jsx';
+import * as self from '../../api/self.js';
+import * as dashboardApi from '../../api/dashboard.js';
 
-const NAV = [
-  { to: '/dashboard',  label: '⬛ Dashboard' },
-  { to: '/employees',  label: '👤 Employees' },
-  { to: '/assets',     label: '💻 Assets' },
-  { to: '/tickets',    label: '🎫 Tickets' },
-  { to: '/tools',      label: '🔧 Tools' },
-  { to: '/m365',       label: '📧 M365' },
-  { to: '/lifecycle',  label: '🔄 Lifecycle' },
-  { to: '/audit',      label: '🔍 Audit' },
+function NotificationBell() {
+  const navigate = useNavigate();
+  const [data, setData]   = useState({ count: 0, items: [] });
+  const [open, setOpen]   = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    async function load() { try { const d = await self.getNotifications(); if (alive) setData(d); } catch { /* ignore */ } }
+    load();
+    const id = setInterval(load, 60000); // refresh each minute
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+
+  useEffect(() => {
+    function onClick(e) { if (!ref.current?.contains(e.target)) setOpen(false); }
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, []);
+
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button className="bell-btn" onClick={() => setOpen(o => !o)} title="Notifications" aria-label="Notifications">
+        <i className="ti ti-bell" aria-hidden="true" />
+        {data.count > 0 && (
+          <span className="bell-badge">{data.count}</span>
+        )}
+      </button>
+      {open && (
+        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 300, background: '#fff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 8px 32px rgba(0,0,0,.13)', zIndex: 200, overflow: 'hidden' }}>
+          <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 12, fontWeight: 700 }}>Notifications</div>
+          {data.items.length === 0
+            ? <div style={{ padding: '18px 14px', fontSize: 12, color: 'var(--text2)', textAlign: 'center' }}>You’re all caught up.</div>
+            : data.items.map((n, i) => (
+                <button key={i} onClick={() => { setOpen(false); navigate('/my'); }}
+                  style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: n.type === 'approval_request' ? '#faf5ff' : 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
+                  <i className={`ti ${n.type === 'ticket_reply' ? 'ti-message-dots' : n.type === 'approval_request' ? 'ti-shield-check' : 'ti-shield-exclamation'}`} style={{ color: n.type === 'approval_request' ? '#7c3aed' : 'var(--primary)', fontSize: 15, marginTop: 1 }} />
+                  <span style={{ fontSize: 12, color: 'var(--text1)', lineHeight: 1.4 }}>{n.text}</span>
+                </button>
+              ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Sidebar shown to normal employees (READ_ONLY) — self-service only.
+const EMPLOYEE_NAV_SECTIONS = [
+  {
+    label: 'My IT',
+    items: [
+      { to: '/my', icon: 'ti-home', label: 'Overview', end: true },
+      { to: '/my/devices', icon: 'ti-device-laptop', label: 'My Devices' },
+      { to: '/my/tools', icon: 'ti-apps', label: 'Tools & Licenses' },
+      { to: '/my/tickets',  icon: 'ti-ticket',         label: 'Support Tickets' },
+      { to: '/my/requests', icon: 'ti-package-import', label: 'Equipment Requests' },
+      { to: '/my/help',     icon: 'ti-help-circle',    label: 'Help & FAQ' },
+    ],
+  },
 ];
+
+const NAV_SECTIONS = [
+  {
+    label: 'Overview',
+    items: [
+      { to: '/dashboard', icon: 'ti-layout-dashboard', label: 'Dashboard' },
+    ],
+  },
+  {
+    label: 'People & Devices',
+    items: [
+      { to: '/employees', icon: 'ti-users',   label: 'Employees' },
+      { to: '/assets',    icon: 'ti-package', label: 'Assets' },
+      { to: '/lifecycle', icon: 'ti-route',   label: 'Lifecycle' },
+    ],
+  },
+  {
+    label: 'Software',
+    items: [
+      { to: '/tools',  icon: 'ti-apps',     label: 'Tools & Apps' },
+      { to: '/m365',   icon: 'ti-mail-cog', label: 'M365 & Email' },
+    ],
+  },
+  {
+    label: 'Support',
+    items: [
+      { to: '/tickets',            icon: 'ti-ticket',         label: 'IT Tickets' },
+      { to: '/equipment-requests', icon: 'ti-package-import', label: 'Equipment Requests' },
+      { to: '/audit',              icon: 'ti-shield-check',   label: 'Audit Log' },
+    ],
+  },
+];
+
+const PANEL_META = {
+  dashboard: { title: 'Dashboard',              sub: 'KPIs, alerts and recent activity' },
+  employees:  { title: 'People & Employees',     sub: 'All employees, devices & tool assignments' },
+  assets:     { title: 'Asset Register',         sub: 'Hardware inventory across all locations' },
+  tickets:    { title: 'IT Support Tickets',     sub: 'Helpdesk queue & resolution tracking' },
+  tools:      { title: 'Tools & Subscriptions',  sub: 'SaaS inventory, renewals & spend' },
+  m365:       { title: 'Microsoft 365 & Access', sub: 'Licenses, groups, mailboxes & access reviews' },
+  lifecycle:  { title: 'Lifecycle Workflow',     sub: 'Onboarding & offboarding events' },
+  audit:      { title: 'Audit Log',              sub: 'Immutable activity record — all mutations logged' },
+  users:                { title: 'IT Staff Users',         sub: 'Platform access — people who can log in here' },
+  'equipment-requests': { title: 'Equipment Requests',     sub: 'Pending and reviewed equipment requests from employees' },
+  my:           { title: 'My Workspace',     sub: 'Your IT overview, profile & quick actions' },
+  'my/devices': { title: 'My Devices',       sub: 'Hardware assigned to you' },
+  'my/tools':   { title: 'Tools & Licenses', sub: 'Software and M365 licenses assigned to you' },
+  'my/tickets':  { title: 'Support Tickets',     sub: 'Raise and track your IT requests' },
+  'my/requests': { title: 'Equipment Requests', sub: 'Request hardware or peripherals from IT' },
+  'my/help':     { title: 'Help & FAQ',          sub: 'Quick answers to common questions' },
+};
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const isEmployee = user?.role === 'READ_ONLY';
+  const navSections = isEmployee ? EMPLOYEE_NAV_SECTIONS : NAV_SECTIONS;
+
+  const [badges, setBadges] = useState({});
+  useEffect(() => {
+    let alive = true;
+    async function loadBadges() {
+      try {
+        const counts = isEmployee
+          ? await self.getBadgeCounts()
+          : await dashboardApi.getBadgeCounts();
+        if (!alive) return;
+        if (isEmployee) {
+          setBadges({ '/my/tickets': counts.tickets, '/my/requests': counts.requests });
+        } else {
+          setBadges({ '/tickets': counts.tickets, '/equipment-requests': counts.requests });
+        }
+      } catch { /* ignore */ }
+    }
+    loadBadges();
+    const id = setInterval(loadBadges, 60000);
+    return () => { alive = false; clearInterval(id); };
+  }, [isEmployee]);
+
+  const segment = location.pathname.replace('/', '') || (isEmployee ? 'my' : 'dashboard');
+  const meta = PANEL_META[segment] ?? (isEmployee ? PANEL_META.my : PANEL_META.dashboard);
+
+  const initials = user?.full_name
+    ? user.full_name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
+    : (user?.email?.[0] ?? '?').toUpperCase();
 
   async function handleLogout() {
     await logout();
@@ -23,57 +158,80 @@ export default function AppLayout() {
   }
 
   return (
-    <div style={S.root}>
-      <nav style={S.nav}>
-        <div style={S.brand}>IT Manager</div>
-
-        <div style={S.userBox}>
-          <div style={S.userEmail}>{user?.email}</div>
-          <Badge value={user?.role} />
+    <div style={{ display: 'flex', height: '100vh', width: '100%' }}>
+      {/* ── Sidebar ── */}
+      <nav className="sidebar">
+        <div className="sidebar-logo">
+          <div className="logo-icon"><i className="ti ti-cpu" /></div>
+          <div>
+            <div className="logo-text">IT Manager</div>
+            <div className="logo-sub">v1.0 · {user?.role ?? 'USER'}</div>
+          </div>
         </div>
 
-        <ul style={S.navList}>
-          {NAV.map(({ to, label }) => (
-            <li key={to}>
-              <NavLink
-                to={to}
-                style={({ isActive }) => ({ ...S.navLink, ...(isActive ? S.navLinkActive : {}) })}
-              >
-                {label}
-              </NavLink>
-            </li>
-          ))}
-          {user?.role === 'IT_ADMIN' && (
-            <li key="/users">
-              <NavLink
-                to="/users"
-                style={({ isActive }) => ({ ...S.navLink, ...(isActive ? S.navLinkActive : {}) })}
-              >
-                ⚙️ Users
-              </NavLink>
-            </li>
-          )}
-        </ul>
+        {navSections.map(section => (
+          <div key={section.label} className="nav-section">
+            <div className="nav-label">{section.label}</div>
+            {section.items.map(item => {
+              const count = badges[item.to] || 0;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+                >
+                  <i className={`ti ${item.icon}`} />
+                  {item.label}
+                  {count > 0 && <span className="nav-badge">{count > 99 ? '99+' : count}</span>}
+                </NavLink>
+              );
+            })}
+          </div>
+        ))}
 
-        <button style={S.logoutBtn} onClick={handleLogout}>Sign out</button>
+        {user?.role === 'IT_ADMIN' && (
+          <div className="nav-section">
+            <div className="nav-label">Admin</div>
+            <NavLink
+              to="/users"
+              className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+            >
+              <i className="ti ti-user-cog" />
+              IT Staff Users
+            </NavLink>
+          </div>
+        )}
+
+        <div className="sidebar-footer">
+          <div className="user-card">
+            <div className="user-av">{initials}</div>
+            <div className="user-info">
+              <div className="user-name">{user?.full_name || user?.email}</div>
+              <div className="user-role">{user?.role?.replace(/_/g, ' ')}</div>
+            </div>
+          </div>
+          <button className="logout-btn" onClick={handleLogout}>
+            <i className="ti ti-logout" /> Sign out
+          </button>
+        </div>
       </nav>
 
-      <main style={S.main}>
-        <Outlet />
-      </main>
+      {/* ── Main ── */}
+      <div className="main">
+        <div className="topbar">
+          <div>
+            <div className="topbar-title">{meta.title}</div>
+            <div className="topbar-sub">{meta.sub}</div>
+          </div>
+          <div className="topbar-right">
+            <NotificationBell />
+          </div>
+        </div>
+        <div className="content">
+          <Outlet />
+        </div>
+      </div>
     </div>
   );
 }
-
-const S = {
-  root:          { display: 'flex', height: '100vh', background: '#f9fafb' },
-  nav:           { width: 220, background: '#1e293b', display: 'flex', flexDirection: 'column', padding: '0 0 16px', flexShrink: 0 },
-  brand:         { padding: '20px 20px 12px', fontSize: 16, fontWeight: 700, color: '#f1f5f9', letterSpacing: '.5px', borderBottom: '1px solid #334155' },
-  userBox:       { padding: '12px 20px', borderBottom: '1px solid #334155', marginBottom: 8 },
-  userEmail:     { fontSize: 12, color: '#94a3b8', marginBottom: 6, wordBreak: 'break-all' },
-  navList:       { listStyle: 'none', padding: 0, margin: 0, flex: 1 },
-  navLink:       { display: 'block', padding: '9px 20px', fontSize: 13, color: '#94a3b8', textDecoration: 'none', borderRadius: 0, transition: 'background .15s' },
-  navLinkActive: { background: '#2563eb', color: '#fff', fontWeight: 600 },
-  logoutBtn:     { margin: '0 16px', padding: '8px 0', background: 'none', border: '1px solid #334155', borderRadius: 8, color: '#94a3b8', cursor: 'pointer', fontSize: 13 },
-  main:          { flex: 1, overflowY: 'auto', background: '#f9fafb' },
-};

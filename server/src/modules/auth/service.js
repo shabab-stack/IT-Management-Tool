@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { pool } from '../../config/db.js';
+import { logAudit } from '../../middleware/auditLog.js';
 
 const MAX_FAILED = 5;
 const ACCESS_TTL = '15m';
@@ -40,8 +41,10 @@ export async function login(email, password, ip, userAgent) {
       await pool.query('UPDATE users SET failed_attempts=$1, locked_until=$2 WHERE id=$3', [attempts, lock, user.id]);
       await pool.query(`INSERT INTO auth_events (user_id, event_type, ip_address, user_agent) VALUES ($1,$2,$3,$4)`,
         [user.id, attempts >= MAX_FAILED ? 'LOCKED' : 'FAILED_LOGIN', ip, userAgent]);
+      await logAudit({ userId: user.id, action: attempts >= MAX_FAILED ? 'LOCKED' : 'FAILED_LOGIN', entity: 'auth', entityId: user.id, ip }).catch(() => {});
     } else {
       await pool.query(`INSERT INTO auth_events (event_type, ip_address, user_agent) VALUES ($1,$2,$3)`, ['FAILED_LOGIN', ip, userAgent]);
+      await logAudit({ userId: null, action: 'FAILED_LOGIN', entity: 'auth', entityId: email?.toLowerCase() ?? null, ip }).catch(() => {});
     }
     const err = new Error('Invalid credentials'); err.status = 401; throw err;
   }
@@ -52,6 +55,7 @@ export async function login(email, password, ip, userAgent) {
 
   await pool.query('UPDATE users SET failed_attempts=0, locked_until=NULL WHERE id=$1', [user.id]);
   await pool.query(`INSERT INTO auth_events (user_id, event_type, ip_address, user_agent) VALUES ($1,'LOGIN',$2,$3)`, [user.id, ip, userAgent]);
+  await logAudit({ userId: user.id, action: 'LOGIN', entity: 'auth', entityId: user.id, ip }).catch(() => {});
 
   const family = crypto.randomUUID();
   const accessToken = issueAccess(user);
@@ -85,12 +89,20 @@ export async function logout(rawToken, userId) {
     await pool.query('UPDATE refresh_tokens SET revoked=TRUE WHERE token_hash=$1', [hashToken(rawToken)]);
   }
   await pool.query(`INSERT INTO auth_events (user_id, event_type) VALUES ($1,'LOGOUT')`, [userId]);
+  await logAudit({ userId, action: 'LOGOUT', entity: 'auth', entityId: userId }).catch(() => {});
 }
 
 export async function listUsers() {
   const { rows } = await pool.query(
     `SELECT id, email, full_name, role, is_active, failed_attempts, locked_until, created_at
      FROM users ORDER BY created_at DESC`
+  );
+  return rows;
+}
+
+export async function listITStaff() {
+  const { rows } = await pool.query(
+    `SELECT id, full_name, email, role FROM users WHERE role != 'READ_ONLY' AND is_active = TRUE ORDER BY full_name`
   );
   return rows;
 }
@@ -107,6 +119,65 @@ export async function createUser({ email, password, full_name, role }) {
     [email.toLowerCase(), password_hash, full_name, role]
   );
   return rows[0];
+}
+
+/**
+ * Invite an employee to the portal: ensure a READ_ONLY login exists for their email,
+ * generate a one-time setup token (7-day expiry), and email them a set-password link.
+ */
+export async function inviteEmployee(employeeId) {
+  const { rows: [emp] } = await pool.query(
+    `SELECT id, full_name, email FROM employees WHERE id=$1 AND deleted_at IS NULL`,
+    [employeeId]
+  );
+  if (!emp) { const e = new Error('Employee not found'); e.status = 404; throw e; }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(rawToken);
+  const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+  // Create the login if absent (inactive until they set a password), else just attach a fresh token.
+  const placeholder = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 12);
+  await pool.query(
+    `INSERT INTO users (email, password_hash, full_name, role, is_active, setup_token_hash, setup_token_expires)
+     VALUES ($1,$2,$3,'READ_ONLY',FALSE,$4,$5)
+     ON CONFLICT (email) DO UPDATE
+       SET setup_token_hash = EXCLUDED.setup_token_hash,
+           setup_token_expires = EXCLUDED.setup_token_expires`,
+    [emp.email.toLowerCase(), placeholder, emp.full_name, tokenHash, expires]
+  );
+
+  const { sendMail, inviteEmail } = await import('../../services/email.js');
+  const setupUrl = `${process.env.CLIENT_URL ?? 'http://localhost:5173'}/set-password?token=${rawToken}`;
+  await sendMail({
+    to: emp.email,
+    subject: 'Set up your IT portal account',
+    html: inviteEmail({ employee: emp, setupUrl }),
+  }).catch(err => console.error('Invite email failed:', err.message));
+
+  return { ok: true, email: emp.email };
+}
+
+/** Public: complete account setup by setting a password from a valid token. */
+export async function setPassword(rawToken, password) {
+  if (!rawToken || !password || password.length < 8) {
+    const e = new Error('A valid token and a password of at least 8 characters are required.'); e.status = 400; throw e;
+  }
+  const tokenHash = hashToken(rawToken);
+  const { rows: [user] } = await pool.query(
+    `SELECT id FROM users WHERE setup_token_hash=$1 AND setup_token_expires > NOW()`,
+    [tokenHash]
+  );
+  if (!user) { const e = new Error('This setup link is invalid or has expired.'); e.status = 400; throw e; }
+
+  const password_hash = await bcrypt.hash(password, 12);
+  await pool.query(
+    `UPDATE users SET password_hash=$1, is_active=TRUE, failed_attempts=0, locked_until=NULL,
+            setup_token_hash=NULL, setup_token_expires=NULL, updated_at=NOW()
+      WHERE id=$2`,
+    [password_hash, user.id]
+  );
+  return { ok: true };
 }
 
 export async function updateUser(id, { full_name, role, is_active }) {

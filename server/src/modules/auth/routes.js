@@ -8,12 +8,17 @@ const router = Router();
 // Public
 router.post('/login',   ctrl.login);
 router.post('/refresh', ctrl.refresh);
+router.post('/set-password', ctrl.setPassword);   // complete portal account setup via token
 
 // Authenticated
 router.post('/logout', authenticate, ctrl.logout);
 router.get('/me',      authenticate, ctrl.me);
 
+// Any authenticated IT staff — lightweight list for dropdowns
+router.get   ('/it-staff',          authenticate, authorize('read'), ctrl.listITStaff);
+
 // IT_ADMIN — user management
+router.post  ('/invite',            authenticate, authorize('manage_users'), ctrl.inviteEmployee);
 router.get   ('/users',             authenticate, authorize('manage_users'), ctrl.listUsers);
 router.post  ('/users',             authenticate, authorize('manage_users'), ctrl.createUser);
 router.patch ('/users/:id',         authenticate, authorize('manage_users'), ctrl.updateUser);

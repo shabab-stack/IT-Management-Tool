@@ -5,6 +5,11 @@ export async function kpis(req, res, next) {
   catch (err) { next(err); }
 }
 
+export async function badgeCounts(req, res, next) {
+  try { res.json(await service.getBadgeCounts()); }
+  catch (err) { next(err); }
+}
+
 export async function csvExport(req, res, next) {
   try {
     const { csv, filename } = await service.csvExport(req.params.module);

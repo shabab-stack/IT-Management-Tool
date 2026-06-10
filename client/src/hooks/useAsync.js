@@ -1,12 +1,16 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
 export function useAsync(fn, deps = []) {
   const [state, setState] = useState({ data: null, loading: true, error: null });
+  // Always keep fn current without adding it to deps (avoids infinite loops
+  // when callers pass inline functions while still preventing stale closures).
+  const fnRef = useRef(fn);
+  useEffect(() => { fnRef.current = fn; });
 
   const run = useCallback(async () => {
     setState(s => ({ ...s, loading: true, error: null }));
     try {
-      const data = await fn();
+      const data = await fnRef.current();
       setState({ data, loading: false, error: null });
     } catch (err) {
       setState({ data: null, loading: false, error: err.message });

@@ -1,17 +1,8 @@
 import { useAsync } from '../../hooks/useAsync.js';
 import { kpis } from '../../api/dashboard.js';
 
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
+const BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000') + '/api';
 const MODULES = ['employees', 'assets', 'tickets', 'tools'];
-
-function KpiCard({ label, value }) {
-  return (
-    <div style={styles.card}>
-      <div style={styles.cardValue}>{value ?? '—'}</div>
-      <div style={styles.cardLabel}>{label}</div>
-    </div>
-  );
-}
 
 async function download(module) {
   const res = await fetch(`${BASE}/dashboard/export/${module}`, {
@@ -28,49 +19,106 @@ async function download(module) {
 export default function DashboardPage() {
   const { data, loading, error, reload } = useAsync(kpis);
 
+  const v = (key) => loading ? '…' : (data?.[key] ?? '—');
+
   return (
-    <div style={styles.page}>
-      <div style={styles.header}>
-        <h1 style={styles.title}>Dashboard</h1>
-        <button onClick={reload} style={styles.refreshBtn}>↻ Refresh</button>
+    <div>
+      {error && <div className="field-error" style={{ marginBottom: 16 }}>{error}</div>}
+
+      {/* KPI row */}
+      <div className="stats-row">
+        <div className="stat-card">
+          <div className="stat-label">Active Employees</div>
+          <div className="stat-val">{v('active_employees')}</div>
+          <div className="stat-sub">Headcount on record</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Active Assets</div>
+          <div className="stat-val">{v('active_assets')}</div>
+          <div className="stat-sub">Tracked hardware</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Open Tickets</div>
+          <div className="stat-val">{v('open_tickets')}</div>
+          <div className="stat-sub">Awaiting resolution</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Monthly SaaS</div>
+          <div className="stat-val">
+            {loading ? '…' : data ? `€${Number(data.monthly_saas_spend ?? 0).toFixed(0)}` : '—'}
+          </div>
+          <div className="stat-sub">Tool subscriptions</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">M365 Licenses</div>
+          <div className="stat-val">{v('active_licenses')}</div>
+          <div className="stat-sub">Active assignments</div>
+        </div>
       </div>
 
-      {error && <p style={styles.error}>Failed to load KPIs: {error}</p>}
-
-      <div style={styles.grid}>
-        <KpiCard label="Active Employees"     value={loading ? '…' : data?.active_employees} />
-        <KpiCard label="Active Assets"        value={loading ? '…' : data?.active_assets} />
-        <KpiCard label="Open Tickets"         value={loading ? '…' : data?.open_tickets} />
-        <KpiCard label="Monthly SaaS Spend"   value={loading ? '…' : data ? `€${Number(data.monthly_saas_spend).toFixed(2)}` : null} />
-        <KpiCard label="Active M365 Licenses" value={loading ? '…' : data?.active_licenses} />
-      </div>
-
-      <div style={styles.section}>
-        <h2 style={styles.sectionTitle}>CSV Exports</h2>
-        <div style={styles.exportRow}>
-          {MODULES.map(m => (
-            <button key={m} style={styles.exportBtn} onClick={() => download(m)}>
-              ↓ {m.charAt(0).toUpperCase() + m.slice(1)}
+      {/* CSV exports */}
+      <div className="section">
+        <div className="section-header">
+          <i className="ti ti-download" style={{ color: 'var(--primary)', fontSize: 16 }} />
+          <div className="section-title">CSV Exports</div>
+          <div className="section-sub">Download current data snapshots</div>
+          <div className="section-actions">
+            <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={reload}>
+              <i className="ti ti-refresh" style={{ fontSize: 13 }} /> Refresh KPIs
             </button>
+          </div>
+        </div>
+        <div style={{ padding: '16px 18px', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {MODULES.map(m => (
+            <button
+              key={m}
+              className="btn btn-ghost"
+              style={{ fontSize: 12 }}
+              onClick={() => download(m)}
+            >
+              <i className="ti ti-file-download" style={{ fontSize: 14 }} />
+              {m.charAt(0).toUpperCase() + m.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Quick tips */}
+      <div className="section">
+        <div className="section-header">
+          <i className="ti ti-info-circle" style={{ color: 'var(--primary)', fontSize: 16 }} />
+          <div className="section-title">Quick Start</div>
+        </div>
+        <div style={{ padding: '0 0 4px' }}>
+          {[
+            { icon: 'ti-users',        label: 'Add an employee',   sub: 'Go to Employees → Add Employee to onboard a new hire' },
+            { icon: 'ti-package',      label: 'Register an asset', sub: 'Go to Assets → New Asset to add hardware to your inventory' },
+            { icon: 'ti-ticket',       label: 'Open a ticket',     sub: 'Go to IT Tickets → New Ticket to log a support request' },
+            { icon: 'ti-route',        label: 'Run onboarding',    sub: 'Go to Lifecycle → Onboard to provision a complete new joiner package' },
+          ].map((item, i, arr) => (
+            <div
+              key={item.label}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 14,
+                padding: '12px 18px',
+                borderBottom: i < arr.length - 1 ? '1px solid var(--border)' : 'none',
+              }}
+            >
+              <div style={{
+                width: 34, height: 34, borderRadius: 8,
+                background: 'var(--primary-soft)', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', flexShrink: 0,
+              }}>
+                <i className={`ti ${item.icon}`} style={{ color: 'var(--primary)', fontSize: 16 }} />
+              </div>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--black)' }}>{item.label}</div>
+                <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2 }}>{item.sub}</div>
+              </div>
+            </div>
           ))}
         </div>
       </div>
     </div>
   );
 }
-
-const styles = {
-  page:         { padding: 32 },
-  header:       { display: 'flex', alignItems: 'center', gap: 16, marginBottom: 24 },
-  title:        { margin: 0, fontSize: 24, fontWeight: 700 },
-  refreshBtn:   { padding: '6px 14px', cursor: 'pointer', borderRadius: 6, border: '1px solid #ccc', background: '#f5f5f5' },
-  grid:         { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 16, marginBottom: 40 },
-  card:         { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, padding: '20px 24px', boxShadow: '0 1px 3px rgba(0,0,0,.06)' },
-  cardValue:    { fontSize: 36, fontWeight: 700, color: '#111827' },
-  cardLabel:    { fontSize: 13, color: '#6b7280', marginTop: 4 },
-  section:      {},
-  sectionTitle: { fontSize: 16, fontWeight: 600, marginBottom: 12 },
-  exportRow:    { display: 'flex', gap: 10, flexWrap: 'wrap' },
-  exportBtn:    { padding: '8px 18px', cursor: 'pointer', borderRadius: 6, border: '1px solid #d1d5db', background: '#f9fafb', fontSize: 13 },
-  error:        { color: '#dc2626', marginBottom: 16 },
-};

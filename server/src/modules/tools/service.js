@@ -1,8 +1,18 @@
 import { pool } from '../../config/db.js';
 
 export async function list() {
-  const { rows } = await pool.query(`SELECT * FROM tools ORDER BY name`);
-  return rows;
+  const { rows } = await pool.query(
+    `SELECT t.*,
+            COALESCE((SELECT count(*) FROM tool_assignments ta
+                       WHERE ta.tool_id = t.id AND ta.revoked_at IS NULL), 0) AS used,
+            COALESCE((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name) ORDER BY e.full_name)
+                        FROM tool_assignments ta
+                        JOIN employees e ON e.id = ta.employee_id
+                       WHERE ta.tool_id = t.id AND ta.revoked_at IS NULL), '[]') AS members
+       FROM tools t
+      ORDER BY t.name`
+  );
+  return rows.map(r => ({ ...r, used: Number(r.used) }));
 }
 
 export async function getById(id) {
@@ -12,23 +22,32 @@ export async function getById(id) {
 }
 
 export async function create(data) {
-  const { name, category, vendor, monthly_cost, renewal_date } = data;
+  const { name, category, vendor, monthly_cost, renewal_date, seats, plan } = data;
   const { rows } = await pool.query(
-    `INSERT INTO tools (name, category, vendor, monthly_cost, renewal_date) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-    [name, category, vendor, monthly_cost, renewal_date]
+    `INSERT INTO tools (name, category, vendor, monthly_cost, renewal_date, seats, plan)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [name, category, vendor, monthly_cost, renewal_date, seats || null, plan || null]
   );
   return rows[0];
 }
 
 export async function update(id, data) {
-  const { name, category, vendor, monthly_cost, renewal_date } = data;
+  const { name, category, vendor, monthly_cost, renewal_date, seats, plan } = data;
   const { rows } = await pool.query(
     `UPDATE tools SET name=COALESCE($1,name), category=COALESCE($2,category), vendor=COALESCE($3,vendor),
-     monthly_cost=COALESCE($4,monthly_cost), renewal_date=COALESCE($5,renewal_date), updated_at=NOW()
-     WHERE id=$6 RETURNING *`,
-    [name, category, vendor, monthly_cost, renewal_date, id]
+     monthly_cost=COALESCE($4,monthly_cost), renewal_date=COALESCE($5,renewal_date),
+     seats=COALESCE($6,seats), plan=COALESCE($7,plan), updated_at=NOW()
+     WHERE id=$8 RETURNING *`,
+    [name, category, vendor, monthly_cost, renewal_date, seats || null, plan || null, id]
   );
   return rows[0];
+}
+
+export async function remove(id) {
+  // Permanently delete the tool; tool_assignments cascade-delete via FK.
+  const { rowCount } = await pool.query(`DELETE FROM tools WHERE id=$1`, [id]);
+  if (!rowCount) { const e = new Error('Not found'); e.status = 404; throw e; }
+  return { ok: true };
 }
 
 export async function deprecate(id) {
@@ -38,6 +57,17 @@ export async function deprecate(id) {
 }
 
 export async function assignUser(toolId, employeeId) {
+  // Enforce seat limit when seats are defined (re-activating an existing member is always allowed).
+  const { rows: [tool] } = await pool.query(`SELECT seats FROM tools WHERE id=$1`, [toolId]);
+  if (tool?.seats != null) {
+    const { rows: [{ used }] } = await pool.query(
+      `SELECT count(*) AS used FROM tool_assignments WHERE tool_id=$1 AND revoked_at IS NULL`, [toolId]);
+    const { rows: [existing] } = await pool.query(
+      `SELECT 1 FROM tool_assignments WHERE tool_id=$1 AND employee_id=$2 AND revoked_at IS NULL`, [toolId, employeeId]);
+    if (!existing && Number(used) >= tool.seats) {
+      const e = new Error(`No seats available — all ${tool.seats} seats are in use.`); e.status = 400; throw e;
+    }
+  }
   const { rows } = await pool.query(
     `INSERT INTO tool_assignments (tool_id, employee_id) VALUES ($1,$2)
      ON CONFLICT (tool_id, employee_id) DO UPDATE SET revoked_at=NULL RETURNING *`,

@@ -3,47 +3,58 @@ import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/tools.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
 
-const EMPTY = { name: '', category: '', vendor: '', monthly_cost: '', renewal_date: '' };
+const EMPTY = { name: '', category: '', vendor: '', monthly_cost: '', renewal_date: '', seats: '', plan: '' };
+
+// Small deterministic avatar palette
+const AV_COLORS = ['#581b4e', '#7c3aed', '#9333ea', '#a21caf', '#be185d', '#4f46e5'];
+function initials(name) { return (name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
 
 function renewalWarning(date) {
   if (!date) return null;
   const days = Math.ceil((new Date(date) - Date.now()) / 86400000);
-  if (days < 0)  return { label: 'Expired', color: '#dc2626' };
-  if (days <= 7)  return { label: `${days}d`, color: '#dc2626' };
-  if (days <= 30) return { label: `${days}d`, color: '#d97706' };
-  if (days <= 60) return { label: `${days}d`, color: '#2563eb' };
+  if (days < 0)  return { label: 'Expired',  cls: 'badge-red' };
+  if (days <= 7)  return { label: `${days}d`, cls: 'badge-red' };
+  if (days <= 30) return { label: `${days}d`, cls: 'badge-amber' };
+  if (days <= 60) return { label: `${days}d`, cls: 'badge-blue' };
   return null;
 }
 
 export default function ToolsPage() {
   const { data: tools, loading, error, reload } = useAsync(api.list);
   const { data: employees } = useAsync(listEmployees);
-  const [search, setSearch]       = useState('');
-  const [modal, setModal]         = useState(null);
-  const [selected, setSelected]   = useState(null);
-  const [form, setForm]           = useState(EMPTY);
+  const [search, setSearch]           = useState('');
+  const [modal, setModal]             = useState(null);
+  const [selected, setSelected]       = useState(null);
+  const [form, setForm]               = useState(EMPTY);
   const [assignEmpId, setAssignEmpId] = useState('');
-  const [saving, setSaving]       = useState(false);
-  const [formError, setFormError] = useState('');
+  const [saving, setSaving]           = useState(false);
+  const [formError, setFormError]     = useState('');
 
   const filtered = (tools ?? []).filter(t =>
     `${t.name} ${t.vendor ?? ''} ${t.category ?? ''}`.toLowerCase().includes(search.toLowerCase())
   );
 
+  const activeTools = (tools ?? []).filter(t => !t.is_deprecated);
+  const totalSpend = activeTools.reduce((s, t) => s + Number(t.monthly_cost || 0), 0);
+  const totalSeats = activeTools.reduce((s, t) => s + Number(t.seats || 0), 0);
+  const usedSeats  = activeTools.reduce((s, t) => s + Number(t.used || 0), 0);
+
   function openCreate() { setForm(EMPTY); setFormError(''); setModal('create'); }
-  function openEdit(t) { setSelected(t); setForm({ name: t.name, category: t.category ?? '', vendor: t.vendor ?? '', monthly_cost: t.monthly_cost ?? '', renewal_date: t.renewal_date ? t.renewal_date.slice(0,10) : '' }); setFormError(''); setModal('edit'); }
-  function openAssign(t) { setSelected(t); setAssignEmpId(''); setFormError(''); setModal('assign'); }
-  function openDeprecate(t) { setSelected(t); setModal('deprecate'); }
+  function openEdit(t)  { setSelected(t); setForm({ name: t.name, category: t.category ?? '', vendor: t.vendor ?? '', monthly_cost: t.monthly_cost ?? '', renewal_date: t.renewal_date ? t.renewal_date.slice(0, 10) : '', seats: t.seats ?? '', plan: t.plan ?? '' }); setFormError(''); setModal('edit'); }
+  function openAssign(t){ setSelected(t); setAssignEmpId(''); setFormError(''); setModal('assign'); }
+  function openDeprecate(t){ setSelected(t); setModal('deprecate'); }
+  function openDelete(t)   { setSelected(t); setFormError(''); setModal('delete'); }
   function close() { setModal(null); setSelected(null); }
 
   async function handleSave() {
     if (!form.name.trim()) { setFormError('Name is required.'); return; }
     setSaving(true); setFormError('');
     try {
-      const payload = { ...form, monthly_cost: form.monthly_cost || null, renewal_date: form.renewal_date || null };
-      if (modal === 'create') await api.create(payload);
-      else                    await api.update(selected.id, payload);
+      const p = { ...form, monthly_cost: form.monthly_cost || null, renewal_date: form.renewal_date || null, seats: form.seats ? Number(form.seats) : null, plan: form.plan?.trim() || null };
+      if (modal === 'create') await api.create(p);
+      else                    await api.update(selected.id, p);
       reload(); close();
     } catch (e) { setFormError(e.message); }
     finally { setSaving(false); }
@@ -64,142 +75,214 @@ export default function ToolsPage() {
     finally { setSaving(false); }
   }
 
-  const totalSpend = (tools ?? []).filter(t => !t.is_deprecated).reduce((s, t) => s + Number(t.monthly_cost || 0), 0);
+  async function handleDelete() {
+    setSaving(true);
+    try { await api.remove(selected.id); reload(); close(); }
+    catch (e) { setFormError(e.message); }
+    finally { setSaving(false); }
+  }
 
   return (
-    <div style={S.page}>
-      <div style={S.header}>
-        <div>
-          <h1 style={S.title}>Tools & Subscriptions</h1>
-          <p style={S.sub}>Monthly SaaS spend: <strong>€{totalSpend.toFixed(2)}</strong></p>
+    <div>
+      {/* Spend stat */}
+      <div className="stats-row" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
+        <div className="stat-card">
+          <div className="stat-label">Monthly SaaS Spend</div>
+          <div className="stat-val">€{totalSpend.toFixed(0)}</div>
+          <div className="stat-sub">Active tools only</div>
         </div>
-        <button style={S.primaryBtn} onClick={openCreate}>+ New Tool</button>
+        <div className="stat-card">
+          <div className="stat-label">Active Tools</div>
+          <div className="stat-val">{(tools ?? []).filter(t => !t.is_deprecated).length}</div>
+          <div className="stat-sub">In use</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Seats Used</div>
+          <div className="stat-val">{usedSeats} / {totalSeats}</div>
+          <div className="stat-sub">{Math.max(totalSeats - usedSeats, 0)} available</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Deprecated</div>
+          <div className="stat-val">{(tools ?? []).filter(t => t.is_deprecated).length}</div>
+          <div className="stat-sub">Retired tools</div>
+        </div>
       </div>
 
-      <input style={S.search} placeholder="Search name, vendor, category…" value={search} onChange={e => setSearch(e.target.value)} />
-
-      {error && <p style={S.error}>{error}</p>}
-
-      <div style={S.tableWrap}>
-        <table style={S.table}>
-          <thead>
-            <tr style={S.thead}>
-              {['Name', 'Category', 'Vendor', 'Monthly cost', 'Renewal in', 'Status', 'Actions'].map(h => <th key={h} style={S.th}>{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {loading && <tr><td colSpan={7} style={S.empty}>Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={7} style={S.empty}>No tools found.</td></tr>}
-            {filtered.map(t => {
-              const warn = renewalWarning(t.renewal_date);
-              return (
-                <tr key={t.id} style={{ ...S.tr, opacity: t.is_deprecated ? 0.5 : 1 }}>
-                  <td style={S.td}><strong>{t.name}</strong></td>
-                  <td style={S.td}>{t.category ?? '—'}</td>
-                  <td style={S.td}>{t.vendor ?? '—'}</td>
-                  <td style={S.td}>{t.monthly_cost ? `€${Number(t.monthly_cost).toFixed(2)}` : '—'}</td>
-                  <td style={S.td}>
-                    {t.renewal_date
-                      ? <span style={{ color: warn?.color ?? '#374151', fontWeight: warn ? 600 : 400 }}>
-                          {t.renewal_date.slice(0,10)}{warn ? ` (${warn.label})` : ''}
-                        </span>
-                      : '—'}
-                  </td>
-                  <td style={S.td}>
-                    <span style={t.is_deprecated ? S.deprecated : S.active}>
-                      {t.is_deprecated ? 'Deprecated' : 'Active'}
-                    </span>
-                  </td>
-                  <td style={S.tdActions}>
-                    {!t.is_deprecated && <>
-                      <button style={S.actionBtn} onClick={() => openEdit(t)}>Edit</button>
-                      <button style={S.actionBtn} onClick={() => openAssign(t)}>Assign user</button>
-                      <button style={{ ...S.actionBtn, color: '#dc2626' }} onClick={() => openDeprecate(t)}>Deprecate</button>
-                    </>}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Create / Edit */}
-      {(modal === 'create' || modal === 'edit') && (
-        <Modal title={modal === 'create' ? 'New Tool' : 'Edit Tool'} onClose={close}>
-          {formError && <p style={S.error}>{formError}</p>}
-          <div style={S.formGrid}>
-            <Field label="Name *" value={form.name} onChange={v => setForm(f => ({ ...f, name: v }))} />
-            <Field label="Category" value={form.category} onChange={v => setForm(f => ({ ...f, category: v }))} />
-            <Field label="Vendor" value={form.vendor} onChange={v => setForm(f => ({ ...f, vendor: v }))} />
-            <Field label="Monthly cost (€)" type="number" value={form.monthly_cost} onChange={v => setForm(f => ({ ...f, monthly_cost: v }))} />
-            <Field label="Renewal date" type="date" value={form.renewal_date} onChange={v => setForm(f => ({ ...f, renewal_date: v }))} />
-          </div>
-          <div style={S.footer}>
-            <button style={S.ghostBtn} onClick={close}>Cancel</button>
-            <button style={S.primaryBtn} onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving…' : modal === 'create' ? 'Create' : 'Save changes'}
+      <div className="section">
+        <div className="section-header">
+          <i className="ti ti-apps" style={{ color: 'var(--primary)', fontSize: 16 }} />
+          <div className="section-title">Tools & Subscriptions</div>
+          <div className="section-sub">{filtered.length} tools</div>
+          <div className="section-actions">
+            <div className="search-box">
+              <i className="ti ti-search" style={{ color: 'var(--text2)', fontSize: 14 }} />
+              <input placeholder="Search name, vendor, category…" value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
+            <button className="btn btn-primary" onClick={openCreate}>
+              <i className="ti ti-plus" /> New Tool
             </button>
           </div>
-        </Modal>
-      )}
+        </div>
 
-      {/* Assign user */}
-      {modal === 'assign' && (
-        <Modal title={`Assign user — ${selected?.name}`} onClose={close}>
-          {formError && <p style={S.error}>{formError}</p>}
-          <label style={S.label}>Employee</label>
-          <select style={S.input} value={assignEmpId} onChange={e => setAssignEmpId(e.target.value)}>
-            <option value="">Select employee…</option>
-            {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
-          </select>
-          <div style={S.footer}>
-            <button style={S.ghostBtn} onClick={close}>Cancel</button>
-            <button style={S.primaryBtn} onClick={handleAssign} disabled={saving}>{saving ? 'Assigning…' : 'Assign'}</button>
+        {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
+
+        {loading && <div style={{ padding: '24px 18px', color: 'var(--text2)', fontSize: 13 }}>Loading…</div>}
+        {!loading && filtered.length === 0 && <div style={{ padding: '24px 18px', color: 'var(--text2)', fontSize: 13 }}>No tools found.</div>}
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14, padding: '14px 18px' }}>
+          {filtered.map(t => {
+            const warn = renewalWarning(t.renewal_date);
+            const members = Array.isArray(t.members) ? t.members : [];
+            const used = Number(t.used ?? 0);
+            const seats = t.seats != null ? Number(t.seats) : null;
+            const available = seats != null ? Math.max(seats - used, 0) : null;
+            const full = seats != null && available === 0;
+            return (
+              <div key={t.id} className="tool-card" style={{ opacity: t.is_deprecated ? 0.5 : 1 }}>
+                {/* header */}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
+                  <div className="tool-icon"><i className="ti ti-apps" /></div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text1)' }}>{t.name}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text2)' }}>
+                      {t.category || 'Uncategorized'}{seats != null ? ` · ${seats} seats` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+                    <ActionMenu items={[
+                      { label: 'Assign Seat', icon: 'ti-user-plus', onClick: () => openAssign(t), disabled: t.is_deprecated || full },
+                      { label: 'Edit',        icon: 'ti-pencil',    onClick: () => openEdit(t),   disabled: t.is_deprecated },
+                      { divider: true },
+                      { label: 'Deprecate',   icon: 'ti-archive',   onClick: () => openDeprecate(t), disabled: t.is_deprecated },
+                      { label: 'Delete',      icon: 'ti-trash',     onClick: () => openDelete(t), danger: true },
+                    ]} />
+                    <div style={{ fontSize: 15, fontWeight: 800, fontFamily: "'IBM Plex Mono',monospace" }}>
+                      {t.monthly_cost ? `€${Number(t.monthly_cost).toFixed(0)}` : '—'}<span style={{ fontSize: 10, color: 'var(--text2)', fontWeight: 600 }}>/mo</span>
+                    </div>
+                    
+                  </div>
+                </div>
+
+                {/* members + seat usage */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    {members.slice(0, 5).map((m, i) => (
+                      <div key={m.id} title={m.name} className="tool-av"
+                           style={{ background: AV_COLORS[i % AV_COLORS.length], marginLeft: i === 0 ? 0 : -8 }}>
+                        {initials(m.name)}
+                      </div>
+                    ))}
+                    {members.length > 5 && <div className="tool-av tool-av-more" style={{ marginLeft: -8 }}>+{members.length - 5}</div>}
+                    {members.length === 0 && <span style={{ fontSize: 11, color: 'var(--text2)' }}>No members yet</span>}
+                  </div>
+                  {seats != null
+                    ? <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: full ? '#991b1b' : 'var(--text1)' }}>{used}/{seats}<span style={{ fontSize: 11, color: 'var(--text2)', fontWeight: 600 }}> used</span></div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: full ? '#991b1b' : '#16a34a', marginTop: 2 }}>
+                          {full ? 'No seats left' : `${available} available`}
+                        </div>
+                      </div>
+                    : <span style={{ fontSize: 12, color: 'var(--text2)' }}>{used} assigned</span>}
+                </div>
+
+                {/* footer */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    {t.plan
+                      ? <span className="tool-plan">{t.plan}</span>
+                      : <span style={{ fontSize: 11, color: 'var(--text2)' }}>—</span>}
+                    {t.is_deprecated && <span className="badge badge-gray" style={{ fontSize: 10 }}>Deprecated</span>}
+                  </div>
+                  {t.renewal_date && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 12, color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>Renews {t.renewal_date.slice(0, 10)}</span>
+                      {warn && <span className={`badge ${warn.cls}`} style={{ fontSize: 9 }}>{warn.label}</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal title={modal === 'create' ? 'New Tool' : 'Edit Tool'} onClose={close}>
+          <div className="modal-body">
+            {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+            <div className="form-group"><label>Name *</label><input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Slack" /></div>
+            <div className="form-row">
+              <div className="form-group"><label>Category</label><input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="Communication" /></div>
+              <div className="form-group"><label>Vendor</label><input value={form.vendor} onChange={e => setForm(f => ({ ...f, vendor: e.target.value }))} placeholder="Salesforce" /></div>
+            </div>
+            <div className="form-row">
+              <div className="form-group"><label>Total Seats</label><input type="number" min="0" value={form.seats} onChange={e => setForm(f => ({ ...f, seats: e.target.value }))} placeholder="e.g. 30" /></div>
+              <div className="form-group"><label>Plan</label><input value={form.plan} onChange={e => setForm(f => ({ ...f, plan: e.target.value }))} placeholder="Pro, Team, Business…" /></div>
+            </div>
+            <div className="form-row">
+              <div className="form-group"><label>Monthly Cost (€)</label><input type="number" value={form.monthly_cost} onChange={e => setForm(f => ({ ...f, monthly_cost: e.target.value }))} /></div>
+              <div className="form-group"><label>Renewal Date</label><input type="date" value={form.renewal_date} onChange={e => setForm(f => ({ ...f, renewal_date: e.target.value }))} /></div>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>Cancel</button>
+            <button className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : modal === 'create' ? 'Create Tool' : 'Save Changes'}</button>
           </div>
         </Modal>
       )}
 
-      {/* Deprecate confirm */}
+      {modal === 'assign' && (
+        <Modal title={`Assign Seat — ${selected?.name}`} onClose={close}>
+          <div className="modal-body">
+            {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+            {selected?.seats != null && (
+              <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 14 }}>
+                <strong style={{ color: 'var(--text1)' }}>{Math.max(Number(selected.seats) - Number(selected.used ?? 0), 0)}</strong> of {selected.seats} seats available
+              </div>
+            )}
+            <div className="form-group">
+              <label>Employee</label>
+              <select value={assignEmpId} onChange={e => setAssignEmpId(e.target.value)}>
+                <option value="">Select employee…</option>
+                {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>Cancel</button>
+            <button className="btn btn-primary" onClick={handleAssign} disabled={saving}>{saving ? 'Assigning…' : 'Assign'}</button>
+          </div>
+        </Modal>
+      )}
+
       {modal === 'deprecate' && (
         <Modal title="Deprecate Tool" onClose={close}>
-          <p>Mark <strong>{selected?.name}</strong> as deprecated? All user assignments will be revoked immediately.</p>
-          <div style={S.footer}>
-            <button style={S.ghostBtn} onClick={close}>Cancel</button>
-            <button style={{ ...S.primaryBtn, background: '#dc2626' }} onClick={handleDeprecate} disabled={saving}>{saving ? 'Deprecating…' : 'Deprecate'}</button>
+          <div className="modal-body">
+            <p style={{ fontSize: 13, color: 'var(--text1)', lineHeight: 1.6 }}>
+              Mark <strong>{selected?.name}</strong> as deprecated? All user assignments will be revoked immediately.
+            </p>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>Cancel</button>
+            <button className="btn btn-danger" onClick={handleDeprecate} disabled={saving}>{saving ? 'Deprecating…' : 'Deprecate'}</button>
+          </div>
+        </Modal>
+      )}
+
+      {modal === 'delete' && (
+        <Modal title="Delete Tool" onClose={close}>
+          <div className="modal-body">
+            {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+            <p style={{ fontSize: 13, color: 'var(--text1)', lineHeight: 1.6 }}>
+              Permanently delete <strong>{selected?.name}</strong>? This removes the tool and all its seat assignments. This cannot be undone.
+            </p>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>Cancel</button>
+            <button className="btn btn-danger" onClick={handleDelete} disabled={saving}>{saving ? 'Deleting…' : 'Delete Tool'}</button>
           </div>
         </Modal>
       )}
     </div>
   );
 }
-
-function Field({ label, type = 'text', value, onChange }) {
-  return <div><label style={S.label}>{label}</label><input style={S.input} type={type} value={value} onChange={e => onChange(e.target.value)} /></div>;
-}
-
-const S = {
-  page:       { padding: 32 },
-  header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  title:      { margin: 0, fontSize: 24, fontWeight: 700 },
-  sub:        { margin: '4px 0 0', fontSize: 14, color: '#6b7280' },
-  search:     { width: '100%', maxWidth: 380, padding: '8px 12px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 14, marginBottom: 16, boxSizing: 'border-box' },
-  tableWrap:  { overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: 10 },
-  table:      { width: '100%', borderCollapse: 'collapse' },
-  thead:      { background: '#f9fafb' },
-  th:         { padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '.5px' },
-  tr:         { borderTop: '1px solid #f3f4f6' },
-  td:         { padding: '12px 14px', fontSize: 14, verticalAlign: 'middle' },
-  tdActions:  { padding: '10px 14px', display: 'flex', gap: 6 },
-  active:     { color: '#166534', background: '#dcfce7', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 600 },
-  deprecated: { color: '#6b7280', background: '#f3f4f6', borderRadius: 9999, padding: '2px 10px', fontSize: 12, fontWeight: 600 },
-  empty:      { padding: 24, textAlign: 'center', color: '#9ca3af', fontSize: 14 },
-  primaryBtn: { padding: '8px 18px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 14 },
-  ghostBtn:   { padding: '8px 18px', background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db', borderRadius: 8, cursor: 'pointer', fontSize: 14 },
-  actionBtn:  { padding: '4px 10px', background: 'none', border: '1px solid #e5e7eb', borderRadius: 6, cursor: 'pointer', fontSize: 13 },
-  formGrid:   { display: 'flex', flexDirection: 'column', gap: 12 },
-  label:      { display: 'block', fontSize: 13, fontWeight: 500, marginBottom: 4 },
-  input:      { padding: '8px 10px', border: '1px solid #d1d5db', borderRadius: 6, fontSize: 14, width: '100%', boxSizing: 'border-box' },
-  footer:     { display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 24 },
-  error:      { color: '#dc2626', fontSize: 13, margin: '0 0 12px' },
-};

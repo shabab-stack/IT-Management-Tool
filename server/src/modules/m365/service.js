@@ -18,7 +18,25 @@ export async function revokeLicense(id) {
 }
 
 export async function listGroups() {
-  const { rows } = await pool.query(`SELECT * FROM m365_groups ORDER BY name`);
+  const { rows } = await pool.query(
+    `SELECT g.*,
+            COALESCE((SELECT count(*) FROM m365_group_members m
+                       WHERE m.group_id = g.id AND m.removed_at IS NULL), 0) AS member_count
+       FROM m365_groups g
+      ORDER BY g.name`
+  );
+  return rows;
+}
+
+export async function listMembers(groupId) {
+  const { rows } = await pool.query(
+    `SELECT e.id, e.full_name, e.email, e.department, m.added_at
+       FROM m365_group_members m
+       JOIN employees e ON e.id = m.employee_id
+      WHERE m.group_id = $1 AND m.removed_at IS NULL
+      ORDER BY e.full_name`,
+    [groupId]
+  );
   return rows;
 }
 

@@ -1,11 +1,20 @@
 import * as service from './service.js';
 
+// Cookie flags are env-driven so the same code works for local HTTP, same-origin, and HTTPS deployments.
+// COOKIE_SECURE=false only for plain-HTTP hosts that aren't localhost (not recommended).
+const REFRESH_COOKIE = {
+  httpOnly: true,
+  secure: process.env.COOKIE_SECURE !== 'false',
+  sameSite: process.env.COOKIE_SAMESITE || 'strict',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
+
 export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
     const { accessToken, refreshToken } = await service.login(email, password, req.ip, req.headers['user-agent']);
     res
-      .cookie('refreshToken', refreshToken, { httpOnly: true, secure: true, sameSite: 'strict', maxAge: 7 * 24 * 60 * 60 * 1000 })
+      .cookie('refreshToken', refreshToken, REFRESH_COOKIE)
       .json({ accessToken });
   } catch (err) { next(err); }
 }
@@ -15,7 +24,7 @@ export async function refresh(req, res, next) {
     const token = req.cookies.refreshToken;
     const { accessToken, refreshToken } = await service.refresh(token);
     res
-      .cookie('refreshToken', refreshToken, { httpOnly: true, secure: true, sameSite: 'strict', maxAge: 7 * 24 * 60 * 60 * 1000 })
+      .cookie('refreshToken', refreshToken, REFRESH_COOKIE)
       .json({ accessToken });
   } catch (err) { next(err); }
 }
@@ -33,6 +42,11 @@ export async function me(req, res) {
 
 export async function listUsers(req, res, next) {
   try { res.json(await service.listUsers()); }
+  catch (err) { next(err); }
+}
+
+export async function listITStaff(req, res, next) {
+  try { res.json(await service.listITStaff()); }
   catch (err) { next(err); }
 }
 
@@ -62,4 +76,14 @@ export async function deactivateUser(req, res, next) {
     await service.deactivateUser(req.params.id, req.user.id);
     res.json({ ok: true });
   } catch (err) { next(err); }
+}
+
+export async function inviteEmployee(req, res, next) {
+  try { res.json(await service.inviteEmployee(req.body.employeeId)); }
+  catch (err) { next(err); }
+}
+
+export async function setPassword(req, res, next) {
+  try { res.json(await service.setPassword(req.body.token, req.body.password)); }
+  catch (err) { next(err); }
 }
