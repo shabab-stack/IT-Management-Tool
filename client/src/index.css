@@ -573,9 +573,13 @@ tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
   background:rgba(5,5,5,.58);
   z-index:1000;
   display:flex;
-  align-items:center;
+  align-items:flex-start;
   justify-content:center;
   padding:18px;
+  overflow-y:auto;
+}
+.modal-overlay>.modal{
+  margin:auto;
 }
 .modal{
   background:var(--white);
@@ -592,7 +596,7 @@ tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
 .modal-title{font-size:14px;font-weight:800;flex:1;color:var(--black);}
 .modal-close{background:none;border:none;color:var(--text2);cursor:pointer;font-size:18px;padding:4px;line-height:1;}
 .modal-close:hover{color:var(--black);}
-.modal-body{padding:20px;overflow-y:auto;flex:1;}
+.modal-body{padding:20px;overflow-y:auto;flex:1;min-height:0;}
 .modal-footer{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;}
 
 /* ── FORMS ── */

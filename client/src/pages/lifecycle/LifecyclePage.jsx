@@ -55,8 +55,113 @@ export default function LifecyclePage() {
   const activeTools     = (tools ?? []).filter(t => !t.is_deprecated);
   const activeEmps      = (employees ?? []).filter(e => e.status === 'ACTIVE');
 
+  const LIFECYCLE_STEPS = [
+    { n: '01', title: 'Procure & Register',   desc: 'Create asset ID, vendor record, purchase cost, warranty and expected lifecycle.' },
+    { n: '02', title: 'QR Tag & Verify',      desc: 'Generate QR code, print label and attach before deployment.' },
+    { n: '03', title: 'Assign on Onboarding', desc: 'Select employee, location, manager, required tools and delivery checklist.' },
+    { n: '04', title: 'Sign Asset Contract',  desc: 'Automatic email for e-signature with device details and return policy.' },
+    { n: '05', title: 'Offboard & Recover',   desc: 'Revoke access, collect asset, verify condition, wipe and reassign.' },
+  ];
+
+  const ONBOARD_STEPS = [
+    { step: 'Create MS365 user + license',     owner: 'IT',                  sla: 'Before day 1',    status: 'Automated' },
+    { step: 'Assign laptop and peripherals',   owner: 'IT / Local office',   sla: 'Before day 1',    status: 'Automated' },
+    { step: 'Send asset agreement email',      owner: 'System',              sla: 'Immediate',       status: 'E-sign' },
+    { step: 'Provision tools by role',         owner: 'System + managers',   sla: '4 business hours',status: 'Approval required' },
+    { step: 'Validate access and device health', owner: 'IT',                sla: 'End of day 1',    status: 'Checklist' },
+  ];
+
+  const OFFBOARD_CONTROLS = [
+    { control: 'Disable sign-in',        purpose: 'Stop account access',   evidence: 'MS365 audit log' },
+    { control: 'Revoke sessions',        purpose: 'Remove active tokens',  evidence: 'Identity log' },
+    { control: 'Remove app/tool access', purpose: 'License recovery',      evidence: 'Access matrix delta' },
+    { control: 'Recover assets',         purpose: 'Physical inventory',    evidence: 'QR scan + condition photo' },
+    { control: 'Wipe or reassign device',purpose: 'Data protection',       evidence: 'MDM wipe certificate' },
+  ];
+
+  const STATUS_PILL = {
+    'Automated':        { background: '#ede9fe', color: '#5b21b6' },
+    'E-sign':           { background: '#dbeafe', color: '#1d4ed8' },
+    'Approval required':{ background: '#fef3c7', color: '#92400e' },
+    'Checklist':        { background: '#d1fae5', color: '#065f46' },
+  };
+
   return (
     <div>
+      {/* ── Lifecycle overview ── */}
+      <div className="section" style={{ marginBottom: 16 }}>
+        <div style={{ padding: '18px 20px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <i className="ti ti-route" style={{ color: 'var(--primary)', fontSize: 18 }} />
+            <div style={{ fontSize: 14, fontWeight: 700 }}>Standard IT Lifecycle Across 5 Locations</div>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>
+            Procure → tag → assign → sign → monitor → recover → wipe/reuse
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, padding: '0 20px 20px' }}>
+          {LIFECYCLE_STEPS.map((s) => (
+            <div key={s.n} style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--black)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800, color: '#fff', marginBottom: 10 }}>{s.n}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text1)', marginBottom: 6 }}>{s.title}</div>
+              <div style={{ fontSize: 11, color: 'var(--text2)', lineHeight: 1.5 }}>{s.desc}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Onboarding + Offboarding reference ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+        {/* Onboarding */}
+        <div className="section">
+          <div className="section-header">
+            <i className="ti ti-user-plus" style={{ color: 'var(--primary)', fontSize: 15 }} />
+            <div className="section-title">Onboarding Automation</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                {['Step', 'Owner', 'SLA', 'Status'].map(h => <th key={h}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {ONBOARD_STEPS.map((s, i) => (
+                <tr key={i}>
+                  <td style={{ fontSize: 12 }}>{s.step}</td>
+                  <td style={{ fontSize: 11, color: 'var(--text2)' }}>{s.owner}</td>
+                  <td style={{ fontSize: 11, color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>{s.sla}</td>
+                  <td><span className="badge" style={{ fontSize: 10, ...(STATUS_PILL[s.status] ?? {}) }}>{s.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Offboarding */}
+        <div className="section">
+          <div className="section-header">
+            <i className="ti ti-user-minus" style={{ color: 'var(--primary)', fontSize: 15 }} />
+            <div className="section-title">Offboarding Controls</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                {['Control', 'Purpose', 'Evidence'].map(h => <th key={h}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {OFFBOARD_CONTROLS.map((c, i) => (
+                <tr key={i}>
+                  <td style={{ fontSize: 12, fontWeight: 600 }}>{c.control}</td>
+                  <td style={{ fontSize: 11, color: 'var(--text2)' }}>{c.purpose}</td>
+                  <td style={{ fontSize: 11, color: 'var(--text2)' }}>{c.evidence}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div className="section">
         <div className="section-header">
           <i className="ti ti-route" style={{ color: 'var(--primary)', fontSize: 16 }} />

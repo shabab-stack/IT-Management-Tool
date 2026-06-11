@@ -12,4 +12,8 @@ export const managerDecide       = (id, data)   => api.patch(`/me/equipment-requ
 export const requestItem     = (data)       => api.post('/me/requests', data);
 export const reportDevice    = (id, data)  => api.post(`/me/assets/${id}/report`, data);
 export const acknowledgeAsset = (id)       => api.post(`/me/assets/${id}/acknowledge`);
-export const updateProfile   = (data)      => api.patch('/me/profile', data);
+export const updateProfile      = (data) => api.patch('/me/profile', data);
+export const updateUser         = (data) => api.patch('/me/user', data);
+export const changePassword     = (data) => api.post('/me/change-password', data);
+export const getStaffProfile    = ()     => api.get('/me/staff-profile');
+export const updateStaffProfile = (data) => api.patch('/me/staff-profile', data);

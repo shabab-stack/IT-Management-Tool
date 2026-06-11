@@ -75,7 +75,7 @@ export async function create(data) {
 }
 
 export async function update(id, data) {
-  const { first_name, last_name, full_name, email, department, job_title, status, macos_username, start_date } = data;
+  const { first_name, last_name, full_name, email, department, job_title, status, macos_username, start_date, work_location } = data;
   const computed_full = first_name != null && last_name != null
     ? `${first_name} ${last_name}`.trim()
     : full_name ?? null;
@@ -95,9 +95,10 @@ export async function update(id, data) {
          status          = COALESCE($7, status),
          macos_username  = COALESCE($8, macos_username),
          start_date      = COALESCE($9, start_date),
+         work_location   = COALESCE($10, work_location),
          updated_at      = NOW()
-       WHERE id=$10 AND deleted_at IS NULL RETURNING *`,
-      [computed_full, first_name, last_name, email, department, job_title, status, macos_username, start_date || null, id]
+       WHERE id=$11 AND deleted_at IS NULL RETURNING *`,
+      [computed_full, first_name, last_name, email, department, job_title, status, macos_username, start_date || null, work_location ?? null, id]
     );
     if (!rows[0]) { const e = new Error('Not found'); e.status = 404; throw e; }
 
@@ -136,6 +137,7 @@ export async function softDelete(id) {
     `UPDATE employees SET deleted_at=NOW(), status='OFFBOARDED', updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL`,
     [id]
   );
+  return { ok: true };
 }
 
 export async function bulkImport(rows) {

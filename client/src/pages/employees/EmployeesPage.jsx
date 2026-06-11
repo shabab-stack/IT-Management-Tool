@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/employees.js';
 import { list as listTools } from '../../api/tools.js';
@@ -13,7 +14,8 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 const DEPARTMENTS = ['Engineering', 'Design', 'Product', 'Marketing', 'Sales', 'Operations', 'Finance', 'IT', 'HR', 'Legal'];
 const MAC_MODELS  = ['MacBook Pro 16" M3 Max', 'MacBook Pro 14" M3 Pro', 'MacBook Air 15" M3', 'MacBook Air 13" M3', 'Mac mini M4', 'Mac Studio M2 Ultra'];
-const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Engineering', job_title: '', macos_username: MAC_MODELS[0], start_date: '', tool_ids: [] };
+const LOCATIONS   = ['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'];
+const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Engineering', job_title: '', macos_username: MAC_MODELS[0], start_date: '', work_location: '', tool_ids: [] };
 
 export default function EmployeesPage() {
   const { data: employees, loading, error, reload } = useAsync(api.list);
@@ -28,12 +30,35 @@ export default function EmployeesPage() {
   const [formError, setFormError] = useState('');
   const [history, setHistory]     = useState(null);
   const [devicesEmp, setDevicesEmp] = useState(null);
+  const [sort, setSort] = useState({ field: 'full_name', dir: 'asc' });
 
+  const navigate = useNavigate();
   const activeTools = (tools ?? []).filter(t => !t.is_deprecated);
 
   const filtered = (employees ?? []).filter(e =>
     `${e.full_name} ${e.email} ${e.department ?? ''} ${e.job_title ?? ''}`.toLowerCase().includes(search.toLowerCase())
   );
+
+  function toggleSort(field) {
+    setSort(s => s.field === field ? { field, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { field, dir: 'asc' });
+  }
+
+  const sorted = [...filtered].sort((a, b) => {
+    const val = e => {
+      switch (sort.field) {
+        case 'full_name':      return e.full_name?.toLowerCase() ?? '';
+        case 'email':          return e.email?.toLowerCase() ?? '';
+        case 'department':     return e.department?.toLowerCase() ?? '';
+        case 'job_title':      return e.job_title?.toLowerCase() ?? '';
+        case 'work_location':  return e.work_location?.toLowerCase() ?? '';
+        case 'macos_username': return e.macos_username?.toLowerCase() ?? '';
+        case 'status':         return e.status ?? '';
+        default:               return '';
+      }
+    };
+    const va = val(a), vb = val(b);
+    return sort.dir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+  });
 
   function openCreate() { setForm(EMPTY_FORM); setFormError(''); setModal('create'); }
 
@@ -51,6 +76,7 @@ export default function EmployeesPage() {
       job_title:     emp.job_title  ?? '',
       macos_username: emp.macos_username ?? MAC_MODELS[0],
       start_date:    emp.start_date ? emp.start_date.slice(0, 10) : '',
+      work_location: emp.work_location ?? '',
       tool_ids:      Array.isArray(emp.tool_ids) ? emp.tool_ids.filter(Boolean) : [],
       status:        emp.status,
     });
@@ -82,8 +108,9 @@ export default function EmployeesPage() {
     if (!form.email.trim())      { setFormError('Work email is required.'); return; }
     setSaving(true); setFormError('');
     try {
-      if (modal === 'create') await api.create(form);
-      else                    await api.update(selected.id, form);
+      const payload = { ...form, work_location: form.work_location || null };
+      if (modal === 'create') await api.create(payload);
+      else                    await api.update(selected.id, payload);
       reload(); close();
     } catch (e) { setFormError(e.message); }
     finally { setSaving(false); }
@@ -102,7 +129,7 @@ export default function EmployeesPage() {
         <div className="section-header">
           <i className="ti ti-users" style={{ color: 'var(--primary)', fontSize: 16 }} />
           <div className="section-title">Employees</div>
-          <div className="section-sub">{filtered.length} records</div>
+          <div className="section-sub">{sorted.length} records</div>
           <div className="section-actions">
             <div className="search-box">
               <i className="ti ti-search" style={{ color: 'var(--text2)', fontSize: 14 }} />
@@ -122,26 +149,44 @@ export default function EmployeesPage() {
 
         <table className='tb-main'>
           <colgroup>
-            <col style={{ width: '18%' }} />
+            <col style={{ width: '19%' }} />
             <col style={{ width: '17%' }} />
             <col style={{ width: '11%' }} />
-            <col style={{ width: '15%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '10%' }} />
+            <col style={{ width: '13%' }} />
             <col style={{ width: '9%' }} />
+            <col style={{ width: '11%' }} />
+            <col />
             <col style={{ width: '52px' }} />
           </colgroup>
           <thead>
             <tr>
-              {['Name', 'Email', 'Department', 'Role', 'Mac', 'Start', 'Status'].map(h => <th key={h}>{h}</th>)}
+              {[
+                { label: 'Name',       field: 'full_name'      },
+                { label: 'Email',      field: 'email'          },
+                { label: 'Department', field: 'department'     },
+                { label: 'Role',       field: 'job_title'      },
+                { label: 'Location',   field: 'work_location'  },
+                { label: 'Mac',        field: 'macos_username' },
+                { label: 'Status',     field: 'status'         },
+              ].map(({ label, field }) => (
+                <th key={field} onClick={() => toggleSort(field)} style={{ cursor: 'pointer', userSelect: 'none' }}>
+                  {label}
+                  {sort.field === field
+                    ? <i className={`ti ti-arrow-${sort.dir === 'asc' ? 'up' : 'down'}`} style={{ marginLeft: 4, fontSize: 10 }} />
+                    : <i className="ti ti-arrows-sort" style={{ marginLeft: 4, fontSize: 10, opacity: 0.4 }} />}
+                </th>
+              ))}
               <th className="th-actions"></th>
             </tr>
           </thead>
           <tbody className='tb-body'>
             {loading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={8} className="empty-row">No employees found.</td></tr>}
-            {filtered.map(emp => (
-              <tr key={emp.id} style={{ opacity: emp.status === 'OFFBOARDED' ? 0.5 : 1 }}>
+            {!loading && sorted.length === 0 && <tr><td colSpan={8} className="empty-row">No employees found.</td></tr>}
+            {sorted.map(emp => (
+              <tr key={emp.id}
+                onClick={() => navigate(`/employees/${emp.id}`)}
+                style={{ opacity: emp.status === 'OFFBOARDED' ? 0.5 : 1, cursor: 'pointer' }}
+              >
                 <td>
                   <div className="person-cell">
                     <div className="av">{(emp.first_name?.[0] ?? emp.full_name?.[0] ?? '?').toUpperCase()}</div>
@@ -155,15 +200,17 @@ export default function EmployeesPage() {
                 <td>{emp.department ?? '—'}</td>
                 <td>{emp.job_title ?? '—'}</td>
                 <td>
+                  {emp.work_location
+                    ? <span className="chip"><i className="ti ti-map-pin" style={{ fontSize: 10 }} /> {emp.work_location}</span>
+                    : <span style={{ color: 'var(--text2)' }}>—</span>}
+                </td>
+                <td>
                   {emp.macos_username
                     ? <span className="chip">{emp.macos_username}</span>
                     : '—'}
                 </td>
-                <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11 }}>
-                  {emp.start_date ? emp.start_date.slice(0, 10) : '—'}
-                </td>
                 <td><Badge value={emp.status} /></td>
-                <td className="td-actions">
+                <td className="td-actions" onClick={e => e.stopPropagation()}>
                   <ActionMenu items={[
                     { label: 'Devices',  icon: 'ti-qrcode',      onClick: () => openDevices(emp) },
                     { label: 'History',  icon: 'ti-history',     onClick: () => openHistory(emp) },
@@ -227,6 +274,14 @@ export default function EmployeesPage() {
                 <label>Start Date</label>
                 <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
               </div>
+            </div>
+
+            <div className="form-group">
+              <label>Work Location</label>
+              <select value={form.work_location} onChange={e => setForm(f => ({ ...f, work_location: e.target.value }))}>
+                <option value="">— Not set —</option>
+                {LOCATIONS.map(l => <option key={l}>{l}</option>)}
+              </select>
             </div>
 
             {modal === 'create' && (

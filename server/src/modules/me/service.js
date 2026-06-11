@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import { pool } from '../../config/db.js';
 
 const SLA_HOURS = { LOW: 72, MEDIUM: 24, HIGH: 8, CRITICAL: 4 };
@@ -25,6 +26,7 @@ function publicEmployee(e) {
     department: e.department,
     job_title: e.job_title,
     phone: e.phone,
+    work_location: e.work_location,
     status: e.status,
     start_date: e.start_date,
     macos_username: e.macos_username,
@@ -320,16 +322,81 @@ export async function acknowledgeAsset(user, assetId) {
   return rows[0];
 }
 
+/** Any authenticated user can change their own password. */
+export async function changePassword(user, { current_password, new_password }) {
+  if (!current_password || !new_password) {
+    const e = new Error('current_password and new_password are required'); e.status = 400; throw e;
+  }
+  if (new_password.length < 8) {
+    const e = new Error('New password must be at least 8 characters'); e.status = 400; throw e;
+  }
+  const { rows: [u] } = await pool.query('SELECT * FROM users WHERE id=$1', [user.id]);
+  if (!u) { const e = new Error('User not found'); e.status = 404; throw e; }
+
+  const valid = await bcrypt.compare(current_password, u.password_hash);
+  if (!valid) { const e = new Error('Current password is incorrect'); e.status = 400; throw e; }
+
+  const password_hash = await bcrypt.hash(new_password, 12);
+  await pool.query('UPDATE users SET password_hash=$1, updated_at=NOW() WHERE id=$2', [password_hash, user.id]);
+  return { ok: true };
+}
+
+/** Any authenticated user can update their own display name. */
+export async function updateUser(user, { full_name }) {
+  if (!full_name || !full_name.trim()) {
+    const e = new Error('full_name is required'); e.status = 400; throw e;
+  }
+  const { rows } = await pool.query(
+    `UPDATE users SET full_name = $1, updated_at = NOW() WHERE id = $2 RETURNING id, full_name, email, role`,
+    [full_name.trim(), user.id]
+  );
+  return rows[0];
+}
+
+/** IT-staff user reads their own profile fields. */
+export async function getStaffProfile(user) {
+  const { rows } = await pool.query(
+    `SELECT id, full_name, email, role, phone, work_location, job_title FROM users WHERE id=$1`,
+    [user.id]
+  );
+  return rows[0] ?? null;
+}
+
+/** IT-staff user updates their own profile fields (phone, work_location, job_title). */
+const VALID_LOCATIONS = ['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'];
+
+export async function updateStaffProfile(user, { phone, work_location, job_title }) {
+  if (work_location !== undefined && work_location !== null && work_location !== '' && !VALID_LOCATIONS.includes(work_location)) {
+    const e = new Error('Invalid location'); e.status = 400; throw e;
+  }
+  const { rows } = await pool.query(
+    `UPDATE users SET
+       phone         = COALESCE($1, phone),
+       work_location = $2,
+       job_title     = COALESCE($3, job_title),
+       updated_at    = NOW()
+     WHERE id = $4
+     RETURNING id, full_name, email, role, phone, work_location, job_title`,
+    [phone ?? null, work_location || null, job_title ?? null, user.id]
+  );
+  return rows[0];
+}
+
 /** Employee updates the few profile fields they control. */
-export async function updateProfile(user, { phone, preferred_name }) {
+
+export async function updateProfile(user, { phone, preferred_name, work_location }) {
   const employee = requireEmployee(await findEmployee(user));
+  if (work_location !== undefined && work_location !== null && !VALID_LOCATIONS.includes(work_location)) {
+    const e = new Error('Invalid location'); e.status = 400; throw e;
+  }
   const { rows } = await pool.query(
     `UPDATE employees SET
        phone          = COALESCE($1, phone),
        preferred_name = COALESCE($2, preferred_name),
+       work_location  = $3,
        updated_at     = NOW()
-     WHERE id = $3 RETURNING *`,
-    [phone ?? null, preferred_name ?? null, employee.id]
+     WHERE id = $4 RETURNING *`,
+    [phone ?? null, preferred_name ?? null, work_location ?? null, employee.id]
   );
   return publicEmployee(rows[0]);
 }

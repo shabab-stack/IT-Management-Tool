@@ -198,6 +198,34 @@ export async function unlockUser(id) {
   await pool.query('UPDATE users SET failed_attempts=0, locked_until=NULL WHERE id=$1', [id]);
 }
 
+export async function forgotPassword(email) {
+  const { rows: [user] } = await pool.query(
+    `SELECT id, full_name, email FROM users WHERE email=$1 AND is_active=TRUE`,
+    [email.toLowerCase()]
+  );
+  // Always return ok — never reveal whether an email exists
+  if (!user) return { ok: true };
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(rawToken);
+  const expires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+  await pool.query(
+    `UPDATE users SET setup_token_hash=$1, setup_token_expires=$2 WHERE id=$3`,
+    [tokenHash, expires, user.id]
+  );
+
+  const { sendMail, resetPasswordEmail } = await import('../../services/email.js');
+  const resetUrl = `${process.env.CLIENT_URL ?? 'http://localhost:5173'}/reset-password?token=${rawToken}`;
+  await sendMail({
+    to: user.email,
+    subject: 'Reset your IT Manager password',
+    html: resetPasswordEmail({ user, resetUrl }),
+  }).catch(err => console.error('Reset email failed:', err.message));
+
+  return { ok: true };
+}
+
 export async function deactivateUser(targetId, callerId) {
   if (targetId === callerId) {
     const e = new Error('You cannot deactivate your own account'); e.status = 400; throw e;

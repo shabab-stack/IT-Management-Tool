@@ -1,9 +1,11 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/assets.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
 import './AssetsPage.css'
 
 const EMPTY = { name: '', asset_type: '', subcategory: '', serial_number: '', model: '', condition: 'Good', location: '', purchase_date: '', purchase_cost: '', purchased_by: '', warranty_expires_at: '' };
@@ -223,6 +225,7 @@ export default function AssetsPage() {
   const [showFinance, setShowFinance]   = useState(false);
   const [showInsights, setShowInsights] = useState(false);
 
+  const navigate = useNavigate();
   const [selected, setSelected]   = useState(new Set());
   const [modal, setModal]         = useState(null);
   const [activeAsset, setActive]  = useState(null);
@@ -440,6 +443,7 @@ export default function AssetsPage() {
             </table>
           )
         ) : (
+        <div style={{ overflowX: 'auto' }}>
         <table className="assets-table">
           <colgroup>
             <col className="col-check" />
@@ -452,6 +456,7 @@ export default function AssetsPage() {
             <col className="col-cost" />
             <col className="col-condition" />
             <col className="col-warranty" />
+            <col style={{ width: '52px' }} />
           </colgroup>
           <thead>
             <tr>
@@ -465,23 +470,24 @@ export default function AssetsPage() {
               <th>Cost</th>
               <th>Condition</th>
               <th>Warranty</th>
+              <th className="th-actions"></th>
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={11} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={11} className="empty-row">No assets found.</td></tr>}
+            {loading && <tr><td colSpan={12} className="empty-row">Loading…</td></tr>}
+            {!loading && filtered.length === 0 && <tr><td colSpan={12} className="empty-row">No assets found.</td></tr>}
             {filtered.map(a => {
               const emp = a.assigned_to ? empMap[a.assigned_to] : null;
               const wDays = daysUntil(a.warranty_expires_at);
               const warnW = wDays !== null && wDays >= 0 && wDays <= 30;
               return (
-                <tr key={a.id} onClick={() => toggleOne(a.id)} style={{ cursor: 'pointer' }} className={selected.has(a.id) ? 'row-selected' : ''}>
+                <tr key={a.id} onClick={() => navigate(`/assets/${a.id}`)} style={{ cursor: 'pointer' }} className={selected.has(a.id) ? 'row-selected' : ''}>
                   <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={selected.has(a.id)} onChange={() => toggleOne(a.id)} style={{ width: 'auto' }} /></td>
                   <td>
                     <div className="av-name">{a.name}</div>
                     <div className="av-sub">{[a.serial_number, a.model].filter(Boolean).join(' · ') || '—'}</div>
                   </td>
-                  <td><QrBox assetId={a.id} onClick={e => { e.stopPropagation(); setQrAsset(a); }} /></td>
+                  <td onClick={e => e.stopPropagation()}><QrBox assetId={a.id} onClick={() => setQrAsset(a)} /></td>
                   <td><Badge value={a.status} /></td>
                   <td>
                     {emp
@@ -514,11 +520,27 @@ export default function AssetsPage() {
                         </span>
                       : <span style={{ color: 'var(--text2)' }}>—</span>}
                   </td>
+                  <td className="td-actions" onClick={e => e.stopPropagation()}>
+                    <ActionMenu items={[
+                      { label: 'View',  icon: 'ti-eye',    onClick: () => navigate(`/assets/${a.id}`) },
+                      { divider: true },
+                      {
+                        label: a.assigned_to ? 'Reassign' : 'Assign',
+                        icon: a.assigned_to ? 'ti-arrows-exchange' : 'ti-user-plus',
+                        onClick: () => openAssign(a),
+                        disabled: a.status === 'RETIRED',
+                      },
+                      { divider: true },
+                      { label: 'Edit', icon: 'ti-pencil', onClick: () => openEdit(a) },
+                      { label: 'QR Code', icon: 'ti-qrcode', onClick: () => setQrAsset(a) },
+                    ]} />
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        </div>
         )}
 
       </div>
@@ -539,7 +561,7 @@ export default function AssetsPage() {
             </>
           )}
           <button onClick={() => setModal('bulk-assign')} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 12, cursor: 'pointer', fontWeight: 600 }}>
-            <i className="ti ti-user-plus" /> {selected.size === 1 ? 'Assign' : 'Reassign'}
+            <i className="ti ti-user-plus" /> {selectedList.some(a => a.assigned_to) ? 'Reassign' : 'Assign'}
           </button>
           <button onClick={() => setModal('bulk-condition')} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 12, cursor: 'pointer', fontWeight: 600 }}>
             <i className="ti ti-tag" /> Condition
@@ -613,7 +635,7 @@ export default function AssetsPage() {
 
       {/* Assign modal */}
       {modal === 'assign' && (
-        <Modal title={`Assign — ${activeAsset?.name}`} onClose={close}>
+        <Modal title={`${activeAsset?.assigned_to ? 'Reassign' : 'Assign'} — ${activeAsset?.name}`} onClose={close}>
           <div className="modal-body">
             <p style={{ fontSize: 13, color: 'var(--text1)', marginBottom: 14 }}>Current status: <Badge value={activeAsset?.status} /></p>
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}

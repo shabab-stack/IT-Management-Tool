@@ -11,9 +11,12 @@ function kindForRole(role) {
 
 export async function list() {
   const { rows } = await pool.query(
-    `SELECT t.*, u.full_name AS assignee_name
+    `SELECT t.*,
+            u.full_name  AS assignee_name,
+            e.full_name  AS reporter_name
      FROM tickets t
-     LEFT JOIN users u ON u.id = t.assignee_id
+     LEFT JOIN users     u ON u.id = t.assignee_id
+     LEFT JOIN employees e ON e.id = t.reporter_id
      ORDER BY t.created_at DESC`
   );
   return rows;

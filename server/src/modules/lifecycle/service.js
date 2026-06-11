@@ -1,4 +1,5 @@
 import { pool } from '../../config/db.js';
+import { assign as assignAsset } from '../assets/service.js';
 
 async function appendEvent(employeeId, eventType, payload, actorId) {
   // FR-LC-03: append-only, no updates/deletes allowed on lifecycle_events
@@ -27,10 +28,9 @@ export async function listEvents() {
 export async function onboard({ employee_id, asset_ids = [], tool_ids = [] }, actorId) {
   await appendEvent(employee_id, 'ONBOARDING_STARTED', { asset_ids, tool_ids }, actorId);
 
-  // Assign assets
+  // Assign assets — reuse assets/service.assign() so the agreement email fires automatically
   for (const assetId of asset_ids) {
-    await pool.query(`UPDATE assets SET assigned_to=$1, status='ASSIGNED', updated_at=NOW() WHERE id=$2`, [employee_id, assetId]);
-    await pool.query(`INSERT INTO asset_assignments (asset_id, employee_id) VALUES ($1,$2)`, [assetId, employee_id]);
+    await assignAsset(assetId, employee_id, actorId);
   }
 
   // Assign tools

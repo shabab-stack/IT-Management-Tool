@@ -83,8 +83,8 @@ const NAV_SECTIONS = [
   {
     label: 'Software',
     items: [
-      { to: '/tools',  icon: 'ti-apps',     label: 'Tools & Apps' },
-      { to: '/m365',   icon: 'ti-mail-cog', label: 'M365 & Email' },
+      { to: '/tools', icon: 'ti-apps',     label: 'Tools & Apps' },
+      { to: '/m365',  icon: 'ti-mail-cog', label: 'M365 & Email' },
     ],
   },
   {
@@ -92,6 +92,7 @@ const NAV_SECTIONS = [
     items: [
       { to: '/tickets',            icon: 'ti-ticket',         label: 'IT Tickets' },
       { to: '/equipment-requests', icon: 'ti-package-import', label: 'Equipment Requests' },
+      { to: '/access-control',     icon: 'ti-lock-access',    label: 'Access Control' },
       { to: '/audit',              icon: 'ti-shield-check',   label: 'Audit Log' },
     ],
   },
@@ -100,14 +101,19 @@ const NAV_SECTIONS = [
 const PANEL_META = {
   dashboard: { title: 'Dashboard',              sub: 'KPIs, alerts and recent activity' },
   employees:  { title: 'People & Employees',     sub: 'All employees, devices & tool assignments' },
+  'employees/': { title: 'Employee Profile',      sub: 'Full profile, devices, tools & ticket history' },
   assets:     { title: 'Asset Register',         sub: 'Hardware inventory across all locations' },
+  'assets/':  { title: 'Asset Profile',          sub: 'Device details, assignment & QR code' },
   tickets:    { title: 'IT Support Tickets',     sub: 'Helpdesk queue & resolution tracking' },
-  tools:      { title: 'Tools & Subscriptions',  sub: 'SaaS inventory, renewals & spend' },
+  tools:          { title: 'Tools & Apps',           sub: 'SaaS inventory, seat usage & assignments' },
+  subscriptions:  { title: 'Subscriptions & Billing', sub: 'Billing, renewals & cost management' },
   m365:       { title: 'Microsoft 365 & Access', sub: 'Licenses, groups, mailboxes & access reviews' },
   lifecycle:  { title: 'Lifecycle Workflow',     sub: 'Onboarding & offboarding events' },
   audit:      { title: 'Audit Log',              sub: 'Immutable activity record — all mutations logged' },
   users:                { title: 'IT Staff Users',         sub: 'Platform access — people who can log in here' },
   'equipment-requests': { title: 'Equipment Requests',     sub: 'Pending and reviewed equipment requests from employees' },
+  'access-control':     { title: 'Access Control',          sub: 'Permission matrix — who has access to which tools' },
+  profile:      { title: 'My Profile',        sub: 'Manage your account details and password' },
   my:           { title: 'My Workspace',     sub: 'Your IT overview, profile & quick actions' },
   'my/devices': { title: 'My Devices',       sub: 'Hardware assigned to you' },
   'my/tools':   { title: 'Tools & Licenses', sub: 'Software and M365 licenses assigned to you' },
@@ -146,7 +152,10 @@ export default function AppLayout() {
   }, [isEmployee]);
 
   const segment = location.pathname.replace('/', '') || (isEmployee ? 'my' : 'dashboard');
-  const meta = PANEL_META[segment] ?? (isEmployee ? PANEL_META.my : PANEL_META.dashboard);
+  const meta = PANEL_META[segment]
+    ?? (segment.startsWith('employees/') ? PANEL_META['employees/'] : null)
+    ?? (segment.startsWith('assets/')    ? PANEL_META['assets/']    : null)
+    ?? (isEmployee ? PANEL_META.my : PANEL_META.dashboard);
 
   const initials = user?.full_name
     ? user.full_name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
@@ -204,13 +213,13 @@ export default function AppLayout() {
         )}
 
         <div className="sidebar-footer">
-          <div className="user-card">
+          <NavLink to="/profile" className="user-card" style={{ textDecoration: 'none', display: 'flex', cursor: 'pointer' }}>
             <div className="user-av">{initials}</div>
             <div className="user-info">
               <div className="user-name">{user?.full_name || user?.email}</div>
               <div className="user-role">{user?.role?.replace(/_/g, ' ')}</div>
             </div>
-          </div>
+          </NavLink>
           <button className="logout-btn" onClick={handleLogout}>
             <i className="ti ti-logout" /> Sign out
           </button>
@@ -232,6 +241,7 @@ export default function AppLayout() {
           <Outlet />
         </div>
       </div>
+
     </div>
   );
 }

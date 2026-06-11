@@ -8,7 +8,8 @@ const router = Router();
 // Public
 router.post('/login',   ctrl.login);
 router.post('/refresh', ctrl.refresh);
-router.post('/set-password', ctrl.setPassword);   // complete portal account setup via token
+router.post('/set-password',   ctrl.setPassword);    // complete portal account setup via token
+router.post('/forgot-password', ctrl.forgotPassword); // request a password reset link
 
 // Authenticated
 router.post('/logout', authenticate, ctrl.logout);

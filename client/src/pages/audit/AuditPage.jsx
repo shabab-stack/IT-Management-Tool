@@ -5,6 +5,71 @@ import { list } from '../../api/audit.js';
 const ENTITIES = ['', 'asset', 'employee', 'ticket', 'tool', 'm365_license', 'lifecycle'];
 const ACTIONS  = ['', 'CREATE', 'UPDATE', 'DELETE', 'ASSIGN', 'RETIRE', 'REVOKE', 'LOGIN', 'LOGOUT', 'FAILED_LOGIN', 'LOCKED'];
 
+// Fields too noisy to show in the diff
+const SKIP = new Set(['updated_at', 'created_at', 'password_hash', 'setup_token_hash', 'setup_token_expires']);
+
+function ChangeDiff({ before, after }) {
+  if (!before && !after) return <span style={{ color: 'var(--text2)', fontSize: 11 }}>—</span>;
+
+  // For CREATE: just show key fields of the new record
+  if (!before && after) {
+    const keys = Object.keys(after).filter(k => !SKIP.has(k) && after[k] !== null && after[k] !== '');
+    return (
+      <details>
+        <summary style={{ cursor: 'pointer', color: '#16a34a', fontWeight: 700, fontSize: 11 }}>+ created</summary>
+        <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {keys.slice(0, 10).map(k => (
+            <div key={k} style={{ fontSize: 10, fontFamily: "'IBM Plex Mono',monospace" }}>
+              <span style={{ color: 'var(--text2)' }}>{k}: </span>
+              <span style={{ color: '#15803d' }}>{String(after[k]).slice(0, 60)}</span>
+            </div>
+          ))}
+        </div>
+      </details>
+    );
+  }
+
+  // For DELETE: show what was removed
+  if (before && !after) {
+    return (
+      <details>
+        <summary style={{ cursor: 'pointer', color: '#dc2626', fontWeight: 700, fontSize: 11 }}>− deleted</summary>
+        <div style={{ marginTop: 6, fontSize: 10, fontFamily: "'IBM Plex Mono',monospace", color: '#dc2626' }}>
+          {String(before.name || before.title || before.full_name || before.id || '').slice(0, 60)}
+        </div>
+      </details>
+    );
+  }
+
+  // For UPDATE: compute which fields actually changed
+  const allKeys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
+  const changed = [...allKeys].filter(k => {
+    if (SKIP.has(k)) return false;
+    return JSON.stringify(before[k]) !== JSON.stringify(after[k]);
+  });
+
+  if (changed.length === 0) return <span style={{ color: 'var(--text2)', fontSize: 11 }}>—</span>;
+
+  return (
+    <details>
+      <summary style={{ cursor: 'pointer', color: 'var(--primary)', fontWeight: 700, fontSize: 11 }}>
+        {changed.length} field{changed.length > 1 ? 's' : ''} changed
+      </summary>
+      <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {changed.map(k => (
+          <div key={k} style={{ fontSize: 10, fontFamily: "'IBM Plex Mono',monospace", background: 'var(--bg3)', borderRadius: 4, padding: '3px 6px' }}>
+            <span style={{ color: 'var(--text2)', fontWeight: 600 }}>{k}</span>
+            <br />
+            <span style={{ color: '#dc2626' }}>− {String(before[k] ?? 'null').slice(0, 80)}</span>
+            <br />
+            <span style={{ color: '#16a34a' }}>+ {String(after[k] ?? 'null').slice(0, 80)}</span>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 const ACTION_CLS = {
   CREATE: 'badge-green', LOGIN: 'badge-green', ONBOARD: 'badge-green',
   UPDATE: 'badge-blue',  ASSIGN: 'badge-blue',
@@ -107,15 +172,8 @@ export default function AuditPage() {
                 <td><span className="chip">{l.entity}</span></td>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{l.entity_id ? l.entity_id.slice(0, 8) + '…' : '—'}</td>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{l.ip_address ?? '—'}</td>
-                <td>
-                  {(l.before_state || l.after_state)
-                    ? <details style={{ fontSize: 11 }}>
-                        <summary style={{ cursor: 'pointer', color: 'var(--primary)', fontWeight: 700 }}>diff</summary>
-                        <pre style={{ background: 'var(--bg3)', padding: 8, borderRadius: 6, fontSize: 10, maxHeight: 180, overflowY: 'auto', margin: '6px 0 0', border: '1px solid var(--border)' }}>
-                          {JSON.stringify({ before: l.before_state, after: l.after_state }, null, 2)}
-                        </pre>
-                      </details>
-                    : '—'}
+                <td style={{ minWidth: 160 }}>
+                  <ChangeDiff before={l.before_state} after={l.after_state} />
                 </td>
               </tr>
             ))}
