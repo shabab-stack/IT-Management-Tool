@@ -37,7 +37,6 @@ export default function ResetPasswordPage() {
         <div className="login-logo">
           <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
           <div>
-            <div className="login-title">IT Manager</div>
             <div className="login-sub">Choose a new password</div>
           </div>
         </div>

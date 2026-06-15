@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
 import * as self from '../../api/self.js';
 import * as dashboardApi from '../../api/dashboard.js';
@@ -172,8 +172,9 @@ export default function AppLayout() {
       {/* ── Sidebar ── */}
       <nav className="sidebar">
         <div className="sidebar-logo">
-          <img src={murzilliLogo} alt="Murzilli Consulting" className="brand-logo" />
-          <div className="logo-sub">IT Manager · v1.0 · {user?.role ?? 'USER'}</div>
+          <Link to="/dashboard" className="brand-link" aria-label="Go to dashboard">
+            <img src={murzilliLogo} alt="Murzilli Consulting" className="brand-logo" />
+          </Link>
         </div>
 
         {navSections.map(section => (

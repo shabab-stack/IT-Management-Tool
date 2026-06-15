@@ -93,6 +93,23 @@ describe('Soft delete + GDPR retention (FR-EMP-01/05)', () => {
     expect(rows[0].deleted_at).not.toBeNull();
     expect(rows[0].status).toBe('OFFBOARDED');
   });
+
+  it('lists offboarded employees only when ?offboarded=true', async () => {
+    const active = await request(app).post('/api/employees').set(...bearer(adminToken)).send(newEmployee({ email: 'active@corp.test' }));
+    const gone = await request(app).post('/api/employees').set(...bearer(adminToken)).send(newEmployee({ email: 'gone@corp.test' }));
+    await request(app).delete(`/api/employees/${gone.body.id}`).set(...bearer(adminToken));
+
+    // Default list: only the active employee.
+    const def = await request(app).get('/api/employees').set(...bearer(adminToken));
+    expect(def.body.map((e) => e.id)).toContain(active.body.id);
+    expect(def.body.map((e) => e.id)).not.toContain(gone.body.id);
+
+    // Offboarded list: only the soft-deleted employee.
+    const off = await request(app).get('/api/employees?offboarded=true').set(...bearer(adminToken));
+    expect(off.body.map((e) => e.id)).toContain(gone.body.id);
+    expect(off.body.map((e) => e.id)).not.toContain(active.body.id);
+    expect(off.body.every((e) => e.status === 'OFFBOARDED')).toBe(true);
+  });
 });
 
 describe('Bulk import (FR-EMP-03)', () => {

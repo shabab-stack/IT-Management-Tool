@@ -27,6 +27,7 @@ import MyRequestsPage from './pages/self/MyRequestsPage.jsx';
 import HelpPage from './pages/self/HelpPage.jsx';
 import DevicePage from './pages/public/DevicePage.jsx';
 import ProfilePage from './pages/profile/ProfilePage.jsx';
+import LandingPage from './pages/landing/LandingPage.jsx';
 
 function RequireAuth() {
   const { user } = useAuth();
@@ -41,14 +42,9 @@ function StaffOnly() {
   return <Outlet />;
 }
 
-// Send users to the right landing page for their role.
-function HomeRedirect() {
-  const { user } = useAuth();
-  return <Navigate to={user?.role === 'READ_ONLY' ? '/my' : '/dashboard'} replace />;
-}
-
 export const router = createBrowserRouter([
-  // Public — no login required (QR scan target)
+  // Public — no login required
+  { path: '/', element: <LandingPage /> },
   { path: '/device/:id', element: <DevicePage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/set-password',    element: <SetPasswordPage /> },
@@ -60,7 +56,6 @@ export const router = createBrowserRouter([
       {
         element: <AppLayout />,
         children: [
-          { index: true, element: <HomeRedirect /> },
           { path: 'profile', element: <ProfilePage /> },
           {
             path: 'my',

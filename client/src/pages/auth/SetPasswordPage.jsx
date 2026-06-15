@@ -32,7 +32,6 @@ export default function SetPasswordPage() {
         <div className="login-logo">
           <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
           <div>
-            <div className="login-title">IT Portal</div>
             <div className="login-sub">Set your password</div>
           </div>
         </div>

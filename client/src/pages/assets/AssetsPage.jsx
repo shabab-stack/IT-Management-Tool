@@ -17,6 +17,60 @@ const RETIRE_REASONS = ['End of Life', 'Damaged Beyond Repair', 'Lost / Stolen',
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
+/* ── Bulk import: columns must match the server's asset fields ── */
+const IMPORT_COLUMNS = ['name', 'asset_type', 'subcategory', 'serial_number', 'model', 'condition', 'location', 'purchase_date', 'purchase_cost', 'warranty_expires_at', 'purchased_by'];
+
+const TEMPLATE_CSV =
+  IMPORT_COLUMNS.join(',') + '\n' +
+  'MacBook Pro 14,Laptop,,C02ABC123XY,M3 Pro,New,Budapest Office,2025-01-15,2400,2028-01-15,IT Procurement\n' +
+  'Dell U2723QE,Monitor,,CN0ABC456,U2723QE,Good,London Office,2024-06-01,650,2027-06-01,IT Procurement\n';
+
+// Minimal RFC-4180-ish CSV parser (handles quoted fields, escaped quotes, CRLF).
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false; }
+      else field += c;
+    } else if (c === '"') inQuotes = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+
+// Map a CSV file to row objects keyed by the recognised import columns.
+function csvToObjects(text) {
+  const rows = parseCsv(text);
+  if (rows.length < 2) return [];
+  const headers = rows[0].map(h => h.trim().toLowerCase());
+  return rows.slice(1).map(cells => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      if (IMPORT_COLUMNS.includes(h)) {
+        const v = (cells[i] ?? '').trim();
+        obj[h] = v === '' ? null : v;
+      }
+    });
+    return obj;
+  });
+}
+
+function downloadTemplate() {
+  const blob = new Blob([TEMPLATE_CSV], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'asset-import-template.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
 /* ── Real QR thumbnail (server-generated PNG) ──────────── */
 function QrBox({ assetId, onClick }) {
   return (
@@ -238,6 +292,13 @@ export default function AssetsPage() {
   const [saving, setSaving]       = useState(false);
   const [formError, setFormError] = useState('');
 
+  // Bulk import
+  const [importRows, setImportRows]       = useState([]);
+  const [importResults, setImportResults] = useState(null);
+  const [importing, setImporting]         = useState(false);
+  const [importError, setImportError]     = useState('');
+  const [importFileName, setImportFileName] = useState('');
+
   const allAssets   = assets ?? [];
   const empMap      = useMemo(() => Object.fromEntries((employees ?? []).map(e => [e.id, e])), [employees]);
   const locations   = useMemo(() => [...new Set([...OFFICES, ...allAssets.map(a => a.location).filter(Boolean)])].sort(), [allAssets]);
@@ -339,6 +400,38 @@ export default function AssetsPage() {
     finally { setSaving(false); }
   }
 
+  /* bulk import */
+  function openImport() {
+    setImportRows([]); setImportResults(null); setImportError(''); setImportFileName('');
+    setModal('import');
+  }
+
+  function handleImportFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportFileName(file.name); setImportResults(null); setImportError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const rows = csvToObjects(String(reader.result));
+        if (!rows.length) { setImportRows([]); setImportError('No data rows found. The file needs a header row plus at least one device.'); return; }
+        setImportRows(rows);
+      } catch (err) { setImportRows([]); setImportError('Could not read the CSV: ' + err.message); }
+    };
+    reader.readAsText(file);
+  }
+
+  async function handleImport() {
+    if (!importRows.length) { setImportError('Choose a CSV file first.'); return; }
+    setImporting(true); setImportError('');
+    try {
+      const results = await api.bulkImport(importRows);
+      setImportResults(results);
+      reload();
+    } catch (e) { setImportError(e.message); }
+    finally { setImporting(false); }
+  }
+
   return (
     <div>
       {/* Stats Row */}
@@ -393,6 +486,9 @@ export default function AssetsPage() {
               <option value="ALL">All locations</option>
               {locations.map(l => <option key={l}>{l}</option>)}
             </select>
+            <button className="btn btn-ghost" onClick={openImport}>
+              <i className="ti ti-upload" /> Import
+            </button>
             <button className="btn btn-primary" onClick={openCreate}>
               <i className="ti ti-plus" /> New Asset
             </button>
@@ -741,6 +837,72 @@ export default function AssetsPage() {
           </div>
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Bulk import */}
+      {modal === 'import' && (
+        <Modal title="Bulk Import Devices" onClose={close}>
+          <div className="modal-body">
+            <p style={{ fontSize: 13, color: 'var(--text1)', lineHeight: 1.6, marginBottom: 12 }}>
+              Upload a CSV whose first row is the column headers. The headers must match the template
+              exactly so each value lands in the right field.
+            </p>
+            <button className="btn btn-ghost" onClick={downloadTemplate} style={{ marginBottom: 16 }}>
+              <i className="ti ti-download" /> Download CSV template
+            </button>
+
+            <div className="form-group">
+              <label>CSV File</label>
+              <input type="file" accept=".csv,text/csv" onChange={handleImportFile} />
+            </div>
+
+            <div style={{ fontSize: 11, color: 'var(--text2)', background: 'var(--bg3)', borderRadius: 8, padding: '10px 12px', marginTop: 4, lineHeight: 1.8, textTransform: 'none', letterSpacing: 0 }}>
+              <strong style={{ color: 'var(--text1)' }}>Columns (in order):</strong><br />
+              <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{IMPORT_COLUMNS.join(', ')}</span><br />
+              Required: <code>name</code> and <code>asset_type</code>. Dates as <code>YYYY-MM-DD</code>,
+              cost as a plain number; leave any unknown field blank.
+            </div>
+
+            {importError && <div className="field-error" style={{ marginTop: 14 }}>{importError}</div>}
+
+            {importRows.length > 0 && !importResults && (
+              <div style={{ marginTop: 14, fontSize: 13, color: 'var(--text1)' }}>
+                <i className="ti ti-file-check" style={{ color: 'var(--primary)' }} /> {importFileName}:{' '}
+                <strong>{importRows.length}</strong> device{importRows.length === 1 ? '' : 's'} ready to import.
+              </div>
+            )}
+
+            {importResults && (() => {
+              const ok = importResults.filter(r => r.ok);
+              const failed = importResults.filter(r => !r.ok);
+              return (
+                <div style={{ marginTop: 14 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+                    <span style={{ color: '#15803d' }}><i className="ti ti-check" /> {ok.length} imported</span>
+                    {failed.length > 0 && <span style={{ color: '#991b1b', marginLeft: 12 }}><i className="ti ti-x" /> {failed.length} failed</span>}
+                  </div>
+                  {failed.length > 0 && (
+                    <div style={{ maxHeight: 170, overflowY: 'auto', fontSize: 11, fontFamily: "'IBM Plex Mono',monospace", background: 'var(--bg3)', borderRadius: 8, padding: 10 }}>
+                      {failed.map((r, i) => (
+                        <div key={i} style={{ color: '#991b1b', marginBottom: 4 }}>
+                          {r.serial || `row ${i + 1}`}: {r.error}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>{importResults ? 'Close' : 'Cancel'}</button>
+            {!importResults && (
+              <button className="btn btn-primary" onClick={handleImport} disabled={importing || importRows.length === 0}>
+                {importing ? 'Importing…' : `Import ${importRows.length || ''} ${importRows.length === 1 ? 'Device' : 'Devices'}`}
+              </button>
+            )}
           </div>
         </Modal>
       )}

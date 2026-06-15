@@ -1,13 +1,15 @@
 import { pool } from '../../config/db.js';
 import { inviteEmployee } from '../auth/service.js';
 
-export async function list() {
+export async function list(req) {
+  // ?offboarded=true returns soft-deleted (offboarded) employees; default is active.
+  const offboarded = req?.query?.offboarded === 'true';
   const { rows } = await pool.query(
     `SELECT e.*,
             COALESCE(array_agg(ta.tool_id) FILTER (WHERE ta.revoked_at IS NULL), '{}') AS tool_ids
        FROM employees e
        LEFT JOIN tool_assignments ta ON ta.employee_id = e.id
-      WHERE e.deleted_at IS NULL
+      WHERE e.deleted_at IS ${offboarded ? 'NOT NULL' : 'NULL'}
       GROUP BY e.id
       ORDER BY e.first_name, e.last_name, e.full_name`
   );
@@ -37,8 +39,13 @@ export async function history(id) {
   return { tickets: tickets.rows, assets: assets.rows, audit: audit.rows };
 }
 
+// Trim text fields (empty -> null) so values don't differ only by stray whitespace.
+const clean = (v) => { if (typeof v !== 'string') return v; const s = v.trim(); return s === '' ? null : s; };
+
 export async function create(data) {
-  const { first_name, last_name, email, department, job_title, macos_username, start_date } = data;
+  const first_name = clean(data.first_name), last_name = clean(data.last_name);
+  const department = clean(data.department), job_title = clean(data.job_title), macos_username = clean(data.macos_username);
+  const email = data.email, start_date = data.start_date;
   const full_name = `${first_name ?? ''} ${last_name ?? ''}`.trim() || email;
   const client = await pool.connect();
   try {
@@ -75,7 +82,10 @@ export async function create(data) {
 }
 
 export async function update(id, data) {
-  const { first_name, last_name, full_name, email, department, job_title, status, macos_username, start_date, work_location } = data;
+  const first_name = clean(data.first_name), last_name = clean(data.last_name);
+  const department = clean(data.department), job_title = clean(data.job_title);
+  const macos_username = clean(data.macos_username), work_location = clean(data.work_location);
+  const full_name = clean(data.full_name), email = data.email, status = data.status, start_date = data.start_date;
   const computed_full = first_name != null && last_name != null
     ? `${first_name} ${last_name}`.trim()
     : full_name ?? null;

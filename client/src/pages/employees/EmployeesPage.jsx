@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/employees.js';
@@ -19,10 +19,16 @@ const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Eng
 
 export default function EmployeesPage() {
   const { data: employees, loading, error, reload } = useAsync(api.list);
+  const { data: offboarded, reload: reloadOffboarded } = useAsync(api.listOffboarded);
   const { data: tools }                             = useAsync(listTools);
   const { data: assets }                            = useAsync(listAssets);
 
+  const [showOffboarded, setShowOffboarded] = useState(false);
   const [search, setSearch]       = useState('');
+  const [fDept, setFDept]         = useState('ALL');
+  const [fRole, setFRole]         = useState('ALL');
+  const [fLocation, setFLocation] = useState('ALL');
+  const [fStatus, setFStatus]     = useState('ALL');
   const [modal, setModal]         = useState(null);
   const [selected, setSelected]   = useState(null);
   const [form, setForm]           = useState(EMPTY_FORM);
@@ -35,9 +41,37 @@ export default function EmployeesPage() {
   const navigate = useNavigate();
   const activeTools = (tools ?? []).filter(t => !t.is_deprecated);
 
-  const filtered = (employees ?? []).filter(e =>
-    `${e.full_name} ${e.email} ${e.department ?? ''} ${e.job_title ?? ''}`.toLowerCase().includes(search.toLowerCase())
-  );
+  const source      = showOffboarded ? offboarded : employees;
+  const viewLoading = showOffboarded ? offboarded == null : loading;
+
+  // Normalise for de-duping/matching so values differing only by case or
+  // surrounding whitespace ("IT Operation Coordinator" vs "IT Operation Coordinator ")
+  // collapse into a single option.
+  const norm = (s) => (s ?? '').trim().toLowerCase();
+  const uniq = (key) => {
+    const seen = new Map(); // normalised -> first-seen display value
+    (source ?? []).forEach(e => {
+      const display = (e[key] ?? '').toString().trim();
+      if (display && !seen.has(norm(display))) seen.set(norm(display), display);
+    });
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  };
+  const departments = useMemo(() => uniq('department'),    [source]);
+  const roles       = useMemo(() => uniq('job_title'),     [source]);
+  const locations   = useMemo(() => uniq('work_location'), [source]);
+  const statuses    = useMemo(() => uniq('status'),        [source]);
+
+  const filtered = (source ?? []).filter(e => {
+    const q = search.toLowerCase();
+    const matchQ = `${e.full_name} ${e.email} ${e.department ?? ''} ${e.job_title ?? ''}`.toLowerCase().includes(q);
+    const matchDept   = fDept     === 'ALL' || norm(e.department)    === norm(fDept);
+    const matchRole   = fRole     === 'ALL' || norm(e.job_title)     === norm(fRole);
+    const matchLoc    = fLocation === 'ALL' || norm(e.work_location) === norm(fLocation);
+    const matchStatus = fStatus   === 'ALL' || norm(e.status)        === norm(fStatus);
+    return matchQ && matchDept && matchRole && matchLoc && matchStatus;
+  });
+
+  const activeFilters = [fDept, fRole, fLocation, fStatus].filter(f => f !== 'ALL').length;
 
   function toggleSort(field) {
     setSort(s => s.field === field ? { field, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { field, dir: 'asc' });
@@ -118,7 +152,7 @@ export default function EmployeesPage() {
 
   async function handleDelete() {
     setSaving(true);
-    try { await api.remove(selected.id); reload(); close(); }
+    try { await api.remove(selected.id); reload(); reloadOffboarded(); close(); }
     catch (e) { setFormError(e.message); }
     finally { setSaving(false); }
   }
@@ -139,10 +173,39 @@ export default function EmployeesPage() {
                 onChange={e => setSearch(e.target.value)}
               />
             </div>
+            <button
+              className={`btn ${showOffboarded ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setShowOffboarded(s => !s)}
+            >
+              <i className="ti ti-user-off" /> Offboarded
+            </button>
             <button className="btn btn-primary" onClick={openCreate}>
               <i className="ti ti-plus" /> Add Employee
             </button>
           </div>
+        </div>
+
+        {/* Filter bar */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '12px 18px', borderBottom: '1px solid var(--border)' }}>
+          <i className="ti ti-filter" style={{ color: 'var(--text2)', fontSize: 14 }} />
+          {[
+            { value: fDept,     set: setFDept,     all: 'All departments', opts: departments },
+            { value: fRole,     set: setFRole,     all: 'All roles',       opts: roles },
+            { value: fLocation, set: setFLocation, all: 'All locations',   opts: locations },
+            { value: fStatus,   set: setFStatus,   all: 'All statuses',    opts: statuses },
+          ].map((f, i) => (
+            <select key={i} value={f.value} onChange={e => f.set(e.target.value)}
+              style={{ width: 'auto', padding: '7px 12px', fontSize: 12, minHeight: 32 }}>
+              <option value="ALL">{f.all}</option>
+              {f.opts.map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+          ))}
+          {activeFilters > 0 && (
+            <button className="btn btn-ghost" style={{ fontSize: 11 }}
+              onClick={() => { setFDept('ALL'); setFRole('ALL'); setFLocation('ALL'); setFStatus('ALL'); }}>
+              <i className="ti ti-x" /> Clear ({activeFilters})
+            </button>
+          )}
         </div>
 
         {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
@@ -180,12 +243,12 @@ export default function EmployeesPage() {
             </tr>
           </thead>
           <tbody className='tb-body'>
-            {loading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
-            {!loading && sorted.length === 0 && <tr><td colSpan={8} className="empty-row">No employees found.</td></tr>}
+            {viewLoading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
+            {!viewLoading && sorted.length === 0 && <tr><td colSpan={8} className="empty-row">{showOffboarded ? 'No offboarded employees.' : 'No employees found.'}</td></tr>}
             {sorted.map(emp => (
               <tr key={emp.id}
-                onClick={() => navigate(`/employees/${emp.id}`)}
-                style={{ opacity: emp.status === 'OFFBOARDED' ? 0.5 : 1, cursor: 'pointer' }}
+                onClick={() => { if (!showOffboarded) navigate(`/employees/${emp.id}`); }}
+                style={{ opacity: emp.status === 'OFFBOARDED' ? 0.55 : 1, cursor: showOffboarded ? 'default' : 'pointer' }}
               >
                 <td>
                   <div className="person-cell">
@@ -211,14 +274,16 @@ export default function EmployeesPage() {
                 </td>
                 <td><Badge value={emp.status} /></td>
                 <td className="td-actions" onClick={e => e.stopPropagation()}>
-                  <ActionMenu items={[
-                    { label: 'Devices',  icon: 'ti-qrcode',      onClick: () => openDevices(emp) },
-                    { label: 'History',  icon: 'ti-history',     onClick: () => openHistory(emp) },
-                    { label: 'Invite to portal', icon: 'ti-mail-forward', onClick: () => handleInvite(emp) },
-                    { label: 'Edit',     icon: 'ti-pencil',      onClick: () => openEdit(emp) },
-                    { divider: true },
-                    { label: 'Delete',   icon: 'ti-trash',       onClick: () => openDelete(emp), danger: true },
-                  ]} />
+                  {!showOffboarded && (
+                    <ActionMenu items={[
+                      { label: 'Devices',  icon: 'ti-qrcode',      onClick: () => openDevices(emp) },
+                      { label: 'History',  icon: 'ti-history',     onClick: () => openHistory(emp) },
+                      { label: 'Invite to portal', icon: 'ti-mail-forward', onClick: () => handleInvite(emp) },
+                      { label: 'Edit',     icon: 'ti-pencil',      onClick: () => openEdit(emp) },
+                      { divider: true },
+                      { label: 'Delete',   icon: 'ti-trash',       onClick: () => openDelete(emp), danger: true },
+                    ]} />
+                  )}
                 </td>
               </tr>
             ))}

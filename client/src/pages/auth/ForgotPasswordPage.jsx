@@ -29,7 +29,6 @@ export default function ForgotPasswordPage() {
         <div className="login-logo">
           <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
           <div>
-            <div className="login-title">IT Manager</div>
             <div className="login-sub">Reset your password</div>
           </div>
         </div>

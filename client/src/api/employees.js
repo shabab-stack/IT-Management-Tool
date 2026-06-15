@@ -1,6 +1,7 @@
 import { api } from './client.js';
 
-export const list        = ()           => api.get('/employees');
+export const list           = ()        => api.get('/employees');
+export const listOffboarded  = ()        => api.get('/employees?offboarded=true');
 export const getById     = (id)         => api.get(`/employees/${id}`);
 export const history     = (id)         => api.get(`/employees/${id}/history`);
 export const create      = (data)       => api.post('/employees', data);

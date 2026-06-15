@@ -183,7 +183,7 @@ export default function ProfilePage() {
 
       {/* Display name */}
       <div className="section" style={{ marginBottom: 16 }}>
-        <div className="section-header">
+        <div className="section-header" style={{marginBottom: 16}}>
           <i className="ti ti-user" style={{ color: 'var(--primary)', fontSize: 16 }} />
           <div className="section-title">Display Name</div>
         </div>
@@ -208,7 +208,7 @@ export default function ProfilePage() {
       {/* Employee profile fields (READ_ONLY only) */}
       {isEmployee && profLoaded && (
         <div className="section" style={{ marginBottom: 16 }}>
-          <div className="section-header">
+          <div className="section-header" style={{marginBottom: 16}}>
             <i className="ti ti-id-badge" style={{ color: 'var(--primary)', fontSize: 16 }} />
             <div className="section-title">My Profile</div>
           </div>
@@ -254,7 +254,7 @@ export default function ProfilePage() {
       {/* IT staff profile fields (non-READ_ONLY) */}
       {!isEmployee && staffLoaded && (
         <div className="section" style={{ marginBottom: 16 }}>
-          <div className="section-header">
+          <div className="section-header" style={{marginBottom: 16}}>
             <i className="ti ti-id-badge" style={{ color: 'var(--primary)', fontSize: 16 }} />
             <div className="section-title">My Details</div>
           </div>
@@ -303,7 +303,7 @@ export default function ProfilePage() {
 
       {/* Change password */}
       <div className="section">
-        <div className="section-header">
+        <div className="section-header" style={{marginBottom: 16}}>
           <i className="ti ti-lock" style={{ color: 'var(--primary)', fontSize: 16 }} />
           <div className="section-title">Change Password</div>
         </div>
