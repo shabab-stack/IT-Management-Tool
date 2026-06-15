@@ -13,4 +13,12 @@ CREATE TABLE IF NOT EXISTS equipment_requests (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-GRANT ALL ON TABLE equipment_requests TO murzilli;
+-- Grant to the legacy "murzilli" role only if it exists. The migrating user
+-- already owns the table; this guard keeps the migration portable across
+-- environments (test DB, production itadmin, fresh dev DBs) that don't have it.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'murzilli') THEN
+    GRANT ALL ON TABLE equipment_requests TO murzilli;
+  END IF;
+END $$;
