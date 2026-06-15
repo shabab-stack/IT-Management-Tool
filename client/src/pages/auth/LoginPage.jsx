@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
+import murzilliLogo from '../../assets/murzilli-logo.svg';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -29,7 +30,7 @@ export default function LoginPage() {
     <div className="login-root">
       <div className="login-card">
         <div className="login-logo">
-          <div className="login-logo-icon"><i className="ti ti-cpu" /></div>
+          <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
           <div>
             <div className="login-title">IT Manager</div>
             <div className="login-sub">Secure admin portal</div>

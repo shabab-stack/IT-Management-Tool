@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
 import * as self from '../../api/self.js';
 import * as dashboardApi from '../../api/dashboard.js';
+import murzilliLogo from '../../assets/murzilli-logo.svg';
 
 function NotificationBell() {
   const navigate = useNavigate();
@@ -171,11 +172,8 @@ export default function AppLayout() {
       {/* ── Sidebar ── */}
       <nav className="sidebar">
         <div className="sidebar-logo">
-          <div className="logo-icon"><i className="ti ti-cpu" /></div>
-          <div>
-            <div className="logo-text">IT Manager</div>
-            <div className="logo-sub">v1.0 · {user?.role ?? 'USER'}</div>
-          </div>
+          <img src={murzilliLogo} alt="Murzilli Consulting" className="brand-logo" />
+          <div className="logo-sub">IT Manager · v1.0 · {user?.role ?? 'USER'}</div>
         </div>
 
         {navSections.map(section => (

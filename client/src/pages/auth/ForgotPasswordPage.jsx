@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as auth from '../../api/auth.js';
+import murzilliLogo from '../../assets/murzilli-logo.svg';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail]   = useState('');
@@ -26,7 +27,7 @@ export default function ForgotPasswordPage() {
     <div className="login-root">
       <div className="login-card">
         <div className="login-logo">
-          <div className="login-logo-icon"><i className="ti ti-cpu" /></div>
+          <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
           <div>
             <div className="login-title">IT Manager</div>
             <div className="login-sub">Reset your password</div>

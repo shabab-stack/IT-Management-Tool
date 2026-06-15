@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as auth from '../../api/auth.js';
+import murzilliLogo from '../../assets/murzilli-logo.svg';
 
 export default function ResetPasswordPage() {
   const [params] = useSearchParams();
@@ -34,7 +35,7 @@ export default function ResetPasswordPage() {
     <div className="login-root">
       <div className="login-card">
         <div className="login-logo">
-          <div className="login-logo-icon"><i className="ti ti-cpu" /></div>
+          <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
           <div>
             <div className="login-title">IT Manager</div>
             <div className="login-sub">Choose a new password</div>
