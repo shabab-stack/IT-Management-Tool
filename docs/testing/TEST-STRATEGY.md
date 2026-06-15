@@ -163,3 +163,20 @@ command works locally and in CI with no extra config. Run on every PR to
   Editing the migration files is safe for existing deployments: `migrate.js`
   tracks applied migrations by filename, so already-applied files are not re-run.
   The fix only affects fresh migrates (test DB, CI, new environments).
+
+- **Missing columns — employees (FIXED).** `employees/service.js` reads/writes
+  `first_name`, `last_name`, `job_title`, `start_date`, but no migration created
+  them, so the whole employees module returned 500. Added migration
+  `008_employee_name_fields.sql`.
+
+- **Missing columns — tools (FIXED).** `tools/service.js` writes `admin_email`
+  and `billing_cycle`, but migration 005 only added `seats`/`plan`, so tool
+  create/update returned 500. Added migration `009_tool_billing.sql`.
+
+- **Asset lifecycle not terminal (FIXED).** `assets/service.js` `assign()` now
+  rejects a RETIRED asset (FR-ASSET-03) so it must be restored before reuse.
+
+For the full bug/gap register (including the gaps still open — ticket transition
+validation, DB-level immutability of `lifecycle_events`/`audit_logs`, tool-name
+uniqueness, the M365 risk-score formula) see the "Bugs & gaps found by this
+suite" table in [TEST-CASES.md](TEST-CASES.md).

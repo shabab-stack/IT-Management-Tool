@@ -151,11 +151,8 @@ describe('Asset lifecycle (FR-ASSET-03/06)', () => {
     expect(res.status).toBe(400);
   });
 
-  // KNOWN GAP (FR-ASSET-03): "RETIRED is terminal" / "transitions constrained" is
-  // NOT enforced — assign() never checks current status, so a retired asset can be
-  // re-assigned without going through restore. Un-skip once the service guards
-  // transitions. See docs/testing/TEST-CASES.md.
-  it.skip('does not allow assigning a RETIRED asset (transition constraint — not yet enforced)', async () => {
+  // FR-ASSET-03: RETIRED is terminal — assign() rejects a retired asset (must restore first).
+  it('does not allow assigning a RETIRED asset (transition constraint)', async () => {
     const asset = await createAsset();
     const emp = await createEmployee();
     await request(app).patch(`/api/assets/${asset.id}/retire`).set(...bearer(adminToken));

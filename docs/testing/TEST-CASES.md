@@ -87,14 +87,11 @@ Implemented in `server/src/modules/assets/__tests__/assets.integration.test.js`.
 | TC-ASSET-07 | FR-ASSET-05 | Bulk import catches duplicate serials per-row | Integration | ✅ |
 | TC-ASSET-08 | FR-ASSET-07 | Cost-by-location report sums `purchase_cost` per location | Integration | ✅ |
 | TC-ASSET-09 | FR-AUTH-03 | RBAC: write blocked for AUDITOR/READ_ONLY; read allowed for all | Integration | ✅ |
-| TC-ASSET-10 | FR-ASSET-03 | RETIRED is terminal — assigning a retired asset is rejected | Integration | ⏭️ skipped (gap, see below) |
+| TC-ASSET-10 | FR-ASSET-03 | RETIRED is terminal — assigning a retired asset is rejected (must restore first) | Integration | ✅ |
 | TC-ASSET-11 | FR-ASSET-04 | Warranty-expiry alert fires within 30 days, deduped | Unit | 🟡 |
 
-> **Gap found (FR-ASSET-03 not enforced):** the spec says lifecycle transitions
-> are constrained and RETIRED is terminal, but `assets/service.js` `assign()`
-> never checks the current status — a RETIRED asset can be re-assigned without
-> going through `restore`. TC-ASSET-10 encodes the intended behaviour and is
-> `it.skip`-ped until the service guards transitions.
+> **Gap fixed (FR-ASSET-03):** `assets/service.js` `assign()` now rejects a
+> RETIRED asset (400) so RETIRED is terminal; TC-ASSET-10 is enabled and passing.
 >
 > **Note (TC-ASSET-02):** a duplicate serial currently surfaces as a raw 500
 > (DB unique-violation) rather than a clean 4xx. Worth a validation layer later.
@@ -103,70 +100,101 @@ Implemented in `server/src/modules/assets/__tests__/assets.integration.test.js`.
 
 ## Tickets  → FR-TKT-01..06
 
+Implemented in `server/src/modules/tickets/__tests__/tickets.integration.test.js`.
+
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-TKT-01 | FR-TKT-01 | Any role (incl. READ_ONLY) can create a ticket | Integration | 🟡 |
-| TC-TKT-02 | FR-TKT-03 | Status flow Open→In Progress→Pending→Resolved→Closed allowed | Integration | 🟡 |
-| TC-TKT-03 | FR-TKT-03 | Invalid status jump rejected | Integration | 🟡 |
-| TC-TKT-04 | FR-TKT-04 | Internal messages stripped for non-staff requesters | Integration | 🟡 |
-| TC-TKT-05 | FR-TKT-06 | SLA deadline set on create; clock stops at RESOLVED | Unit | 🟡 |
-| TC-TKT-06 | FR-TKT-06 | SLA breach alert fires once | Integration | 🟡 |
-| TC-TKT-07 | FR-TKT-05 | Critical ticket triggers email + Slack alert (mocked) | Integration | 🟡 |
+| TC-TKT-01 | FR-TKT-01 | Any role (incl. READ_ONLY) can create a ticket | Integration | ✅ |
+| TC-TKT-02 | FR-TKT-06 | SLA deadline set from priority (CRITICAL 4h, MEDIUM 24h) | Integration | ✅ |
+| TC-TKT-03 | FR-TKT-03 | Status flow: RESOLVED sets `resolved_at`, CLOSED sets `closed_at`, full happy path | Integration | ✅ |
+| TC-TKT-04 | FR-TKT-04 | Internal messages hidden from READ_ONLY/AUDITOR, shown to IT_ADMIN/IT_MANAGER | Integration | ✅ |
+| TC-TKT-05 | FR-TKT-04 | `author_kind` stamped from poster role (READ_ONLY→EMPLOYEE, IT→IT) | Integration | ✅ |
+| TC-TKT-06 | FR-AUTH-03 | Update blocked for AUDITOR/READ_ONLY (needs write) | Integration | ✅ |
+| TC-TKT-07 | FR-TKT-03 | Illegal status jump rejected (transition validation) | Integration | ⏭️ skipped (gap) |
+| TC-TKT-08 | FR-TKT-06 | SLA breach alert fires once | Unit | 🟡 |
+| TC-TKT-09 | FR-TKT-05 | Critical ticket triggers email + Slack alert (mocked) | Integration | 🟡 |
 
 ---
 
 ## Tools & Subscriptions  → FR-TOOL-01..05
 
+Implemented in `server/src/modules/tools/__tests__/tools.integration.test.js`.
+
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-TOOL-01 | FR-TOOL-01 | Catalogue CRUD; tool name unique | Integration | 🟡 |
-| TC-TOOL-02 | FR-TOOL-03 | Assign/revoke seats; active-row unique constraint holds | Integration | 🟡 |
-| TC-TOOL-03 | FR-TOOL-05 | Marking a tool deprecated cascades access revocation | Integration | 🟡 |
-| TC-TOOL-04 | FR-TOOL-04 | Monthly spend total computed correctly | Unit | 🟡 |
-| TC-TOOL-05 | FR-TOOL-02 | Renewal reminders fire at 60/30/7 days, deduped | Unit | 🟡 |
+| TC-TOOL-01 | FR-TOOL-01 | Catalogue create + list | Integration | ✅ |
+| TC-TOOL-02 | FR-TOOL-03 | Assign user → used count + members; revoke sets `revoked_at` | Integration | ✅ |
+| TC-TOOL-03 | FR-TOOL-03 | Seat limit enforced; re-activating an existing member allowed at capacity | Integration | ✅ |
+| TC-TOOL-04 | FR-TOOL-05 | Deprecate marks `is_deprecated` and revokes all active assignments | Integration | ✅ |
+| TC-TOOL-05 | FR-AUTH-03 | Create blocked for AUDITOR/READ_ONLY; delete blocked for AUDITOR, allowed for IT_MANAGER | Integration | ✅ |
+| TC-TOOL-06 | FR-TOOL-04 | Monthly spend total computed correctly | Unit | 🟡 |
+| TC-TOOL-07 | FR-TOOL-02 | Renewal reminders fire at 60/30/7 days, deduped | Unit | 🟡 |
+
+> **Bug found & fixed (migration `009_tool_billing.sql`):** the tools service
+> writes `admin_email` and `billing_cycle`, but no migration created them — so
+> create/update returned 500 in every environment. Additive migration adds them.
+>
+> **Note (FR-TOOL-01):** the spec says "tool name unique" but the schema has no
+> unique constraint on `tools.name`; uniqueness is not enforced.
 
 ---
 
 ## M365 / Access Management  → FR-M365-01..04
 
+Implemented in `server/src/modules/m365/__tests__/m365.integration.test.js`.
+
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-M365-01 | FR-M365-01 | Track license per employee (assign/revoke) | Integration | 🟡 |
-| TC-M365-02 | FR-M365-02 | Track group & shared-mailbox membership | Integration | 🟡 |
-| TC-M365-03 | FR-M365-03 | Risk score computed per documented formula | Unit | 🟡 |
-| TC-M365-04 | FR-M365-04 | Access review APPROVED/FLAGGED recorded; FLAGGED raises visibility | Integration | 🟡 |
+| TC-M365-01 | FR-M365-01 | Assign/list/revoke license per employee | Integration | ✅ |
+| TC-M365-02 | FR-M365-02 | Group + shared-mailbox membership; member count; re-add reactivates | Integration | ✅ |
+| TC-M365-03 | FR-M365-04 | Access review records APPROVED/FLAGGED with reviewer + timestamp | Integration | ✅ |
+| TC-M365-04 | FR-AUTH-03 | License assignment blocked for AUDITOR/READ_ONLY; AUDITOR can read | Integration | ✅ |
+| TC-M365-05 | FR-M365-03 | Risk score computed per documented formula | Unit | 🟡 |
+
+> **Note (FR-M365-03):** the risk score is currently a client-supplied value
+> stored as-is (`createReview` just inserts `risk_score`). No server-side formula
+> exists yet — TC-M365-05 stays planned until the formula has an owner.
 
 ---
 
 ## Lifecycle  → FR-LC-01..04
 
+Implemented in `server/src/modules/lifecycle/__tests__/lifecycle.integration.test.js`.
+
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-LC-01 | FR-LC-01 | Onboarding assigns assets + tools and logs an event | Integration | 🟡 |
-| TC-LC-02 | FR-LC-02 | Offboarding revokes access + unassigns assets before archive | Integration | 🟡 |
-| TC-LC-03 | FR-LC-02 | Offboarding is resilient: archive blocked until access removed | Integration | 🟡 |
-| TC-LC-04 | FR-LC-03 | `lifecycle_events` is append-only (UPDATE/DELETE rejected) | Integration | 🟡 |
+| TC-LC-01 | FR-LC-01 | Onboarding assigns assets + tools and logs STARTED/COMPLETE events | Integration | ✅ |
+| TC-LC-02 | FR-LC-02 | Offboarding revokes tools + licenses, unassigns assets, soft-deletes employee, logs events | Integration | ✅ |
+| TC-LC-03 | FR-LC-03 | Lifecycle events are recorded and readable via the API | Integration | ✅ |
+| TC-LC-04 | FR-AUTH-03 | Onboard blocked for AUDITOR/READ_ONLY (needs write) | Integration | ✅ |
+| TC-LC-05 | FR-LC-03 | `lifecycle_events` is append-only — UPDATE/DELETE rejected at DB level | Integration | ⏭️ skipped (gap) |
 
 ---
 
 ## Dashboard & Reporting  → FR-DASH-01..03
 
+Implemented in `server/src/modules/dashboard/__tests__/dashboard.integration.test.js`.
+
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-DASH-01 | FR-DASH-01 | KPI counts match underlying data | Integration | 🟡 |
-| TC-DASH-02 | FR-DASH-02 | Drill-down totals reconcile with the KPI count | Integration | 🟡 |
-| TC-DASH-03 | FR-DASH-03 | CSV export respects role/visibility (no internal data leaks) | Integration | 🟡 |
+| TC-DASH-01 | FR-DASH-01 | KPI counts match underlying data (employees/assets/tickets/spend/licenses) | Integration | ✅ |
+| TC-DASH-02 | FR-DASH-03 | CSV export returns header + rows + attachment headers; unknown module → 400 | Integration | ✅ |
+| TC-DASH-03 | FR-AUTH-03 | Dashboard needs only `read` — READ_ONLY allowed; unauthenticated 401 | Integration | ✅ |
+| TC-DASH-04 | FR-DASH-02 | Drill-down totals reconcile with the KPI count | Integration | 🟡 |
 
 ---
 
 ## Audit & Compliance  → FR-AUDIT-01..03
 
+Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
+
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-AUDIT-01 | FR-AUDIT-01 | Every create/update/delete writes an audit row (actor, action, entity, before/after, IP) | Integration | 🟡 (auth path ✅ via TC-AUTH-10) |
-| TC-AUDIT-02 | FR-AUDIT-01 | Secrets (password hashes, tokens) redacted in before/after | Integration | 🟡 |
-| TC-AUDIT-03 | FR-AUDIT-02 | Query/filter logs by date, actor, entity, action | Integration | 🟡 |
-| TC-AUDIT-04 | FR-AUDIT-03 | Audit logs are immutable: UPDATE/DELETE rejected | Integration | 🟡 |
+| TC-AUDIT-01 | FR-AUDIT-02 | Query logs newest-first with actor joined; filter by entity/action/actor; limit pagination | Integration | ✅ |
+| TC-AUDIT-02 | FR-AUTH-03 | `audit` permission: IT_ADMIN/IT_MANAGER/AUDITOR allowed, READ_ONLY blocked, unauth 401 | Integration | ✅ |
+| TC-AUDIT-03 | FR-AUDIT-01 | Mutations write an audit row (actor, action, entity, IP) | Integration | ✅ (auth path via TC-AUTH-10) |
+| TC-AUDIT-04 | FR-AUDIT-03 | Audit logs immutable: UPDATE/DELETE rejected at DB level | Integration | ⏭️ skipped (gap) |
+| TC-AUDIT-05 | FR-AUDIT-01 | Secrets (password hashes, tokens) redacted in before/after | Integration | 🟡 |
 
 ---
 
@@ -176,17 +204,17 @@ Implemented in `server/src/modules/assets/__tests__/assets.integration.test.js`.
 |--------|------:|----------:|--------:|
 | Auth & Access | 20 | 15 | 5 |
 | Employees | 8 | 6 | 2 |
-| Assets | 11 | 9 | 2 (1 skipped gap) |
-| Tickets | 7 | 0 | 7 |
-| Tools | 5 | 0 | 5 |
-| M365 | 4 | 0 | 4 |
-| Lifecycle | 4 | 0 | 4 |
-| Dashboard | 3 | 0 | 3 |
-| Audit | 4 | 0 (1 partial) | 4 |
-| **Total** | **66** | **30** | **36** |
+| Assets | 11 | 10 | 1 |
+| Tickets | 9 | 6 | 3 (1 skipped gap) |
+| Tools | 7 | 5 | 2 |
+| M365 | 5 | 4 | 1 |
+| Lifecycle | 5 | 4 | 1 (skipped gap) |
+| Dashboard | 4 | 3 | 1 |
+| Audit | 5 | 3 | 2 (1 skipped gap) |
+| **Total** | **74** | **56** | **18** |
 
-> Test count by `npm test`: **52 passing, 1 skipped** across 3 suites (some
-> catalog cases map to several assertions/`describe.each` rows).
+> Test count by `npm test`: **104 passing, 3 skipped** across 9 suites (catalog
+> cases often map to several assertions / `describe.each` rows).
 
 ## Bugs & gaps found by this suite
 
@@ -194,5 +222,10 @@ Implemented in `server/src/modules/assets/__tests__/assets.integration.test.js`.
 |---|----------|-------|--------|
 | 1 | High | Migrations 002/003 hard-coded `GRANT ... TO murzilli` → fresh migrate fails everywhere (incl. prod `itadmin`) | ✅ Fixed (portability guard) |
 | 2 | High | `employees/service.js` uses `first_name`/`last_name`/`job_title`/`start_date` columns that no migration created → employees module 500s | ✅ Fixed (migration 008) |
-| 3 | Medium | FR-ASSET-03 lifecycle constraints not enforced (RETIRED not terminal; `assign` ignores status) | ⏭️ Documented, test skipped |
-| 4 | Low | Duplicate asset serial returns raw 500 instead of a clean 4xx | 🟡 Noted |
+| 3 | High | `tools/service.js` writes `admin_email`/`billing_cycle` columns that no migration created → tool create/update 500s | ✅ Fixed (migration 009) |
+| 4 | Medium | FR-ASSET-03: RETIRED not terminal — `assign` ignored status | ✅ Fixed (guard in `assign`) |
+| 5 | Medium | FR-TKT-03: ticket status transitions not validated — `update` accepts any status (e.g. OPEN→CLOSED, reopening CLOSED) | ⏭️ Documented, test skipped |
+| 6 | Medium | FR-LC-03 / FR-AUDIT-03: `lifecycle_events` and `audit_logs` "immutable/append-only" only in comments — no DB rule/trigger blocks UPDATE/DELETE | ⏭️ Documented, tests skipped |
+| 7 | Low | FR-TOOL-01: `tools.name` has no unique constraint despite "tool name unique" | 🟡 Noted |
+| 8 | Low | FR-M365-03: access risk score is client-supplied, no server-side formula | 🟡 Noted |
+| 9 | Low | Duplicate asset serial returns raw 500 instead of a clean 4xx | 🟡 Noted |
