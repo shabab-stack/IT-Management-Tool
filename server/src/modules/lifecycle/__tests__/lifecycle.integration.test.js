@@ -107,10 +107,8 @@ describe('Append-only lifecycle events (FR-LC-03)', () => {
     expect(res.body.length).toBeGreaterThanOrEqual(2);
   });
 
-  // KNOWN GAP (FR-LC-03): the spec says append-only is "enforced at DB level",
-  // but lifecycle_events has only a comment — no rule/trigger blocks UPDATE/DELETE.
-  // Un-skip once immutability is actually enforced in the schema.
-  it.skip('rejects UPDATE/DELETE on lifecycle_events at the DB level (not yet enforced)', async () => {
+  // FR-LC-03: append-only is enforced at the DB level (migration 010 trigger).
+  it('rejects UPDATE/DELETE on lifecycle_events at the DB level', async () => {
     const emp = await createEmployee();
     await request(app).post('/api/lifecycle/onboard').set(...bearer(adminToken)).send({ employee_id: emp.id });
     await expect(pool.query(`DELETE FROM lifecycle_events WHERE employee_id=$1`, [emp.id])).rejects.toThrow();

@@ -176,7 +176,17 @@ command works locally and in CI with no extra config. Run on every PR to
 - **Asset lifecycle not terminal (FIXED).** `assets/service.js` `assign()` now
   rejects a RETIRED asset (FR-ASSET-03) so it must be restored before reuse.
 
-For the full bug/gap register (including the gaps still open — ticket transition
-validation, DB-level immutability of `lifecycle_events`/`audit_logs`, tool-name
-uniqueness, the M365 risk-score formula) see the "Bugs & gaps found by this
-suite" table in [TEST-CASES.md](TEST-CASES.md).
+- **Ticket transitions unvalidated (FIXED).** `update()` now guards status
+  changes against a pure state machine (`tickets/status.js`): the documented flow
+  and sensible back-steps are allowed; OPEN→CLOSED and reopening a CLOSED ticket
+  are rejected (FR-TKT-03).
+
+- **Log tables not actually immutable (FIXED).** Migration `010_immutable_logs.sql`
+  adds BEFORE UPDATE/DELETE triggers so `audit_logs` and `lifecycle_events` are
+  append-only at the DB level (FR-AUDIT-03 / FR-LC-03). INSERT and (for test
+  resets) TRUNCATE are unaffected.
+
+For the full bug/gap register — including the items still open (tool-name
+uniqueness, the M365 risk-score formula, and the alert/scheduled-job features the
+remaining planned tests depend on) — see the "Bugs & gaps found by this suite"
+table in [TEST-CASES.md](TEST-CASES.md).

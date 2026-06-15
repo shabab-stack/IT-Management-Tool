@@ -83,10 +83,10 @@ describe('Audit permission (FR-AUTH-03)', () => {
 });
 
 describe('Immutability (FR-AUDIT-01/03)', () => {
-  // KNOWN GAP: the schema comments audit_logs as "immutable — no UPDATE/DELETE",
-  // but nothing enforces it (no rule/trigger/permission). Un-skip once enforced.
-  it.skip('rejects UPDATE/DELETE on audit_logs at the DB level (not yet enforced)', async () => {
+  // FR-AUDIT-03: immutability enforced at the DB level (migration 010 trigger).
+  it('rejects UPDATE/DELETE on audit_logs at the DB level', async () => {
     await seedLog();
     await expect(pool.query(`DELETE FROM audit_logs`)).rejects.toThrow();
+    await expect(pool.query(`UPDATE audit_logs SET action='HACKED'`)).rejects.toThrow();
   });
 });

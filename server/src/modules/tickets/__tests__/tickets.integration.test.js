@@ -70,8 +70,9 @@ describe('Status flow (FR-TKT-03)', () => {
     expect(res.body.resolved_at).not.toBeNull();
   });
 
-  it('sets closed_at when moved to CLOSED', async () => {
+  it('sets closed_at when moved to CLOSED (via RESOLVED)', async () => {
     const t = (await createTicket(adminToken)).body;
+    await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'RESOLVED' });
     const res = await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'CLOSED' });
     expect(res.body.status).toBe('CLOSED');
     expect(res.body.closed_at).not.toBeNull();
@@ -86,13 +87,17 @@ describe('Status flow (FR-TKT-03)', () => {
     }
   });
 
-  // KNOWN GAP (FR-TKT-03): "validate transitions" is not implemented — update()
-  // COALESCEs any status, so illegal jumps (e.g. OPEN→CLOSED, or reopening a
-  // CLOSED ticket) are accepted. Un-skip once a transition guard exists.
-  it.skip('rejects an illegal status jump (transition validation — not yet enforced)', async () => {
+  it('rejects an illegal status jump OPEN→CLOSED (transition validation)', async () => {
     const t = (await createTicket(adminToken)).body;
     const res = await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'CLOSED' });
-    // intended: OPEN cannot jump straight to CLOSED
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects reopening a CLOSED ticket (CLOSED is terminal)', async () => {
+    const t = (await createTicket(adminToken)).body;
+    await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'RESOLVED' });
+    await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'CLOSED' });
+    const res = await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'OPEN' });
     expect(res.status).toBe(400);
   });
 });
