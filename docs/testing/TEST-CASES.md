@@ -37,15 +37,13 @@ Implemented in `server/src/modules/auth/__tests__/auth.integration.test.js`.
 | TC-AUTH-14 | FR-AUTH-03 | RBAC matrix — `manage_users` route | GET `/api/auth/users` as each role → IT_ADMIN 200; IT_MANAGER/AUDITOR/READ_ONLY 403 | Integration | ✅ |
 | TC-AUTH-15 | FR-AUTH-03 | RBAC matrix — `read` route | GET `/api/auth/it-staff` as each role → all 4 roles 200 | Integration | ✅ |
 
-**Planned (auth):**
-
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-AUTH-16 | FR-AUTH-05 | Admin notified when an account locks | Integration | 🟡 |
-| TC-AUTH-17 | FR-AUTH-02 | Reused/stolen refresh token revokes the whole family | Integration | 🟡 |
-| TC-AUTH-18 | FR-AUTH-01 | Portal invite → set-password → login flow; expired token rejected | Integration | 🟡 |
-| TC-AUTH-19 | FR-AUTH-01 | `forgot-password` always returns 200 (no enumeration) | Integration | 🟡 |
-| TC-AUTH-20 | FR-AUTH-03 | Deactivating a user revokes their active refresh tokens; cannot self-deactivate | Integration | 🟡 |
+| TC-AUTH-16 | FR-AUTH-05 | Lock records a LOCKED auth event + audit entry on the 5th failed attempt | Integration | ✅ |
+| TC-AUTH-17 | FR-AUTH-02 | Reusing a rotated refresh token revokes the whole family (theft protection) | Integration | ✅ |
+| TC-AUTH-18 | FR-AUTH-01 | Set-password from a valid token → login works; expired token & short password rejected | Integration | ✅ |
+| TC-AUTH-19 | FR-AUTH-01 | `forgot-password` returns 200 for known **and** unknown email (no enumeration) | Integration | ✅ |
+| TC-AUTH-20 | FR-AUTH-03 | Deactivating a user revokes their active refresh tokens + marks inactive; cannot self-deactivate | Integration | ✅ |
 | TC-AUTH-21 | FR-AUTH-03 | `authorize()` permission matrix unit test (all roles × perms, AND-semantics, unknown role) | Unit | ✅ |
 
 ---
@@ -217,7 +215,7 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 
 | Module | Cases | Automated | Planned |
 |--------|------:|----------:|--------:|
-| Auth & Access | 21 | 16 | 5 |
+| Auth & Access | 21 | 21 | 0 |
 | Employees | 9 | 7 | 2 |
 | Assets | 11 | 11 | 0 |
 | Tickets | 13 | 11 | 2 |
@@ -226,9 +224,9 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 | Lifecycle | 5 | 5 | 0 |
 | Dashboard | 4 | 3 | 1 |
 | Audit | 5 | 4 | 1 |
-| **Total** | **80** | **68** | **12** |
+| **Total** | **80** | **73** | **7** |
 
-> Test count: **153 passing, 0 skipped** across 14 server suites — 9 integration
+> Test count: **161 passing, 0 skipped** across 14 server suites — 9 integration
 > + 5 unit (RBAC matrix, SLA, ticket status machine, warranty window, renewal
 > reminders). Catalog cases often map to several assertions / `describe.each` rows.
 >

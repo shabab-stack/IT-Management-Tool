@@ -10,9 +10,13 @@
  * Traceability: FR-AUTH-01..05, FR-AUDIT-01.
  */
 import { jest } from '@jest/globals';
+import crypto from 'crypto';
 import request from 'supertest';
 import app from '../../../app.js';
 import { pool, resetDb, createUser, tokenFor } from '../../../../tests/helpers.js';
+
+// Mirrors the auth service: setup/reset tokens are stored as a sha256 hash.
+const hashToken = (raw) => crypto.createHash('sha256').update(raw).digest('hex');
 
 beforeEach(resetDb);
 afterAll(() => pool.end());
@@ -194,4 +198,116 @@ describe('RBAC matrix (FR-AUTH-03)', () => {
       });
     }
   );
+});
+
+/* ── TC-AUTH-16 ── */
+describe('Account-lock notification (FR-AUTH-05)', () => {
+  it('records a LOCKED auth event + audit entry on the 5th failed attempt', async () => {
+    const user = await createUser({ email: 'locknotify@it.local', password: 'Secret123!' });
+    for (let i = 0; i < 5; i++) {
+      await request(app).post('/api/auth/login').send({ email: 'locknotify@it.local', password: 'bad' });
+    }
+    const events = await pool.query(`SELECT * FROM auth_events WHERE user_id=$1 AND event_type='LOCKED'`, [user.id]);
+    expect(events.rows.length).toBeGreaterThanOrEqual(1);
+    const audit = await pool.query(`SELECT * FROM audit_logs WHERE actor_id=$1 AND action='LOCKED'`, [user.id]);
+    expect(audit.rows.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+/* ── TC-AUTH-17 ── */
+describe('Refresh-token theft protection (FR-AUTH-02)', () => {
+  it('reusing a rotated (revoked) token revokes the whole family', async () => {
+    await createUser({ email: 'theft@it.local', password: 'Secret123!' });
+    const login = await request(app).post('/api/auth/login').send({ email: 'theft@it.local', password: 'Secret123!' });
+    const cookieA = login.headers['set-cookie'].find((c) => c.startsWith('refreshToken='));
+
+    // Legitimate rotation A → B
+    const r1 = await request(app).post('/api/auth/refresh').set('Cookie', cookieA);
+    expect(r1.status).toBe(200);
+    const cookieB = r1.headers['set-cookie'].find((c) => c.startsWith('refreshToken='));
+
+    // Replaying the old token A (now revoked) is rejected AND poisons the family
+    const replay = await request(app).post('/api/auth/refresh').set('Cookie', cookieA);
+    expect(replay.status).toBe(401);
+
+    // …so the legitimately-rotated B is now dead too
+    const r2 = await request(app).post('/api/auth/refresh').set('Cookie', cookieB);
+    expect(r2.status).toBe(401);
+  });
+});
+
+/* ── TC-AUTH-18 ── */
+describe('Portal set-password flow (FR-AUTH-01)', () => {
+  // Insert an invited (inactive) user with a known setup token.
+  async function invite(email, expiresInMs = 60 * 60 * 1000) {
+    const raw = crypto.randomBytes(16).toString('hex');
+    await pool.query(
+      `INSERT INTO users (email, password_hash, full_name, role, is_active, setup_token_hash, setup_token_expires)
+       VALUES ($1, 'placeholder', $2, 'READ_ONLY', FALSE, $3, $4)`,
+      [email.toLowerCase(), 'Invitee', hashToken(raw), new Date(Date.now() + expiresInMs)]
+    );
+    return raw;
+  }
+
+  it('sets a password from a valid token, then the user can log in', async () => {
+    const raw = await invite('invitee@corp.test');
+    const set = await request(app).post('/api/auth/set-password').send({ token: raw, password: 'BrandNew123!' });
+    expect(set.status).toBe(200);
+
+    const login = await request(app).post('/api/auth/login').send({ email: 'invitee@corp.test', password: 'BrandNew123!' });
+    expect(login.status).toBe(200);
+    expect(login.body.accessToken).toEqual(expect.any(String));
+  });
+
+  it('rejects an expired setup token', async () => {
+    const raw = await invite('expired@corp.test', -1000);
+    const set = await request(app).post('/api/auth/set-password').send({ token: raw, password: 'BrandNew123!' });
+    expect(set.status).toBe(400);
+  });
+
+  it('rejects a password shorter than 8 characters', async () => {
+    const raw = await invite('shortpw@corp.test');
+    const set = await request(app).post('/api/auth/set-password').send({ token: raw, password: 'short' });
+    expect(set.status).toBe(400);
+  });
+});
+
+/* ── TC-AUTH-19 ── */
+describe('Forgot-password — no user enumeration (FR-AUTH-01)', () => {
+  it('returns 200 for both a known and an unknown email', async () => {
+    await createUser({ email: 'real@it.local', password: 'Secret123!' });
+    const known = await request(app).post('/api/auth/forgot-password').send({ email: 'real@it.local' });
+    const unknown = await request(app).post('/api/auth/forgot-password').send({ email: 'nobody@it.local' });
+    expect(known.status).toBe(200);
+    expect(unknown.status).toBe(200);
+  });
+});
+
+/* ── TC-AUTH-20 ── */
+describe('Deactivate user (FR-AUTH-03)', () => {
+  it("revokes the deactivated user's active refresh tokens", async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    const target = await createUser({ email: 'victim@it.local', password: 'Secret123!', role: 'READ_ONLY' });
+    await request(app).post('/api/auth/login').send({ email: 'victim@it.local', password: 'Secret123!' });
+
+    const before = await pool.query('SELECT revoked FROM refresh_tokens WHERE user_id=$1', [target.id]);
+    expect(before.rows.length).toBeGreaterThanOrEqual(1);
+
+    const res = await request(app).delete(`/api/auth/users/${target.id}`).set('Authorization', `Bearer ${tokenFor(admin)}`);
+    expect(res.status).toBe(200);
+
+    const after = await pool.query('SELECT revoked FROM refresh_tokens WHERE user_id=$1', [target.id]);
+    expect(after.rows.length).toBeGreaterThanOrEqual(1);
+    expect(after.rows.every((r) => r.revoked === true)).toBe(true);
+
+    // and the user is marked inactive
+    const u = await pool.query('SELECT is_active FROM users WHERE id=$1', [target.id]);
+    expect(u.rows[0].is_active).toBe(false);
+  });
+
+  it('cannot deactivate your own account', async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    const res = await request(app).delete(`/api/auth/users/${admin.id}`).set('Authorization', `Bearer ${tokenFor(admin)}`);
+    expect(res.status).toBe(400);
+  });
 });
