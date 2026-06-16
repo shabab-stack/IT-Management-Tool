@@ -6,6 +6,7 @@ import { listITStaff } from '../../api/auth.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 const LICENSE_TYPES = [
   'Microsoft 365 Business Basic',
@@ -62,6 +63,7 @@ async function loadEmailAccess() {
 }
 
 function EmailAccessTab({ onGoToReviews }) {
+  const confirm = useConfirm();
   const { data, loading, error, reload } = useAsync(loadEmailAccess);
   const [modal, setModal]   = useState(false);
   const [form, setForm]     = useState({ employee_id: '', license_type: '' });
@@ -104,7 +106,8 @@ function EmailAccessTab({ onGoToReviews }) {
   }
 
   async function handleRevoke(licenseId) {
-    if (!confirm('Revoke this license?')) return;
+    const ok = await confirm({ title: 'Revoke license', message: 'Revoke this Microsoft 365 license?', confirmLabel: 'Revoke', danger: true });
+    if (!ok) return;
     try { await api.revokeLicense(licenseId); reload(); }
     catch (e) { alert(e.message); }
   }

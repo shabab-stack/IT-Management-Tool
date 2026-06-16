@@ -143,10 +143,30 @@ export async function update(id, data) {
 }
 
 export async function softDelete(id) {
-  await pool.query(
-    `UPDATE employees SET deleted_at=NOW(), status='OFFBOARDED', updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL`,
-    [id]
-  );
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `UPDATE employees SET deleted_at=NOW(), status='OFFBOARDED', updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL`,
+      [id]
+    );
+    // Return any (non-retired) devices they held to the available pool.
+    await client.query(
+      `UPDATE assets SET assigned_to=NULL, status='AVAILABLE', updated_at=NOW()
+        WHERE assigned_to=$1 AND status <> 'RETIRED'`,
+      [id]
+    );
+    await client.query(
+      `UPDATE asset_assignments SET unassigned_at=NOW() WHERE employee_id=$1 AND unassigned_at IS NULL`,
+      [id]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
   return { ok: true };
 }
 

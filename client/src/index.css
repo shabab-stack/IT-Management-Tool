@@ -543,7 +543,7 @@ tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
   border:1px solid transparent;
 }
 .badge-purple{background:rgba(88,27,78,.10);color:var(--primary);border-color:rgba(88,27,78,.14);}
-.badge-green{background:rgba(88,27,78,.08);color:var(--primary-3);border-color:rgba(88,27,78,.12);}
+.badge-green{background:#dcfce7;color:#15803d;border-color:#bbf7d0;}
 .badge-blue{background:#dbeafe;color:#1e40af;border-color:#bfdbfe;}
 .badge-amber{background:#fef3c7;color:#92400e;border-color:#fde68a;}
 .badge-red{background:var(--black);color:var(--white);border-color:var(--black);}

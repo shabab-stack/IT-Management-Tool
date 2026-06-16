@@ -6,9 +6,9 @@ import { list as listAssets } from '../../api/assets.js';
 import { inviteEmployee } from '../../api/auth.js';
 import Badge from '../../components/common/Badge.jsx';
 import Modal from '../../components/common/Modal.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 const DEPARTMENTS  = ['Engineering', 'Design', 'Product', 'Marketing', 'Sales', 'Operations', 'Finance', 'IT', 'HR', 'Legal'];
-const MAC_MODELS   = ['MacBook Pro 16" M3 Max', 'MacBook Pro 14" M3 Pro', 'MacBook Air 15" M3', 'MacBook Air 13" M3', 'Mac mini M4', 'Mac Studio M2 Ultra'];
 const LOCATIONS    = ['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'];
 
 function InfoRow({ label, value }) {
@@ -24,6 +24,7 @@ function InfoRow({ label, value }) {
 export default function EmployeeProfilePage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const confirm = useConfirm();
 
   const [emp, setEmp]         = useState(null);
   const [hist, setHist]       = useState(null);
@@ -57,7 +58,6 @@ export default function EmployeeProfilePage() {
       email:          emp.email,
       department:     emp.department ?? 'Engineering',
       job_title:      emp.job_title  ?? '',
-      macos_username: emp.macos_username ?? MAC_MODELS[0],
       start_date:     emp.start_date ? emp.start_date.slice(0, 10) : '',
       work_location:  emp.work_location ?? '',
       tool_ids:       Array.isArray(emp.tool_ids) ? emp.tool_ids.filter(Boolean) : [],
@@ -82,7 +82,8 @@ export default function EmployeeProfilePage() {
   }
 
   async function handleInvite() {
-    if (!confirm(`Send a portal invite to ${emp.full_name} (${emp.email})?`)) return;
+    const ok = await confirm({ title: 'Send portal invite', message: `Send a portal invite to ${emp.full_name} (${emp.email})?`, confirmLabel: 'Send invite' });
+    if (!ok) return;
     try { await inviteEmployee(emp.id); alert(`Invite sent to ${emp.email}.`); }
     catch (e) { alert(e.message); }
   }
@@ -97,6 +98,11 @@ export default function EmployeeProfilePage() {
 
   const assignedTools = allTools.filter(t => (emp.tool_ids ?? []).includes(t.id));
   const currentAssets = allAssets.filter(a => a.assigned_to === emp.id && a.status !== 'RETIRED');
+  // A device retired while still assigned to this person keeps showing (crossed out)
+  // until they're reassigned a working device — then it drops off.
+  const retiredHeld   = allAssets.filter(a => a.assigned_to === emp.id && a.status === 'RETIRED');
+  const shownRetired  = currentAssets.length === 0 ? retiredHeld : [];
+  const deviceList    = [...currentAssets, ...shownRetired];
   const activeTools   = allTools.filter(t => !t.is_deprecated);
 
   const recentTickets = (hist?.tickets ?? []).slice(0, 5);
@@ -142,7 +148,6 @@ export default function EmployeeProfilePage() {
               {emp.department && <span className="chip"><i className="ti ti-building" style={{ fontSize: 11 }} /> {emp.department}</span>}
               {emp.work_location && <span className="chip"><i className="ti ti-map-pin" style={{ fontSize: 11 }} /> {emp.work_location}</span>}
               {emp.start_date && <span className="chip"><i className="ti ti-calendar" style={{ fontSize: 11 }} /> Started {emp.start_date.slice(0, 10)}</span>}
-              {emp.macos_username && <span className="chip"><i className="ti ti-device-laptop" style={{ fontSize: 11 }} /> {emp.macos_username}</span>}
             </div>
           </div>
         </div>
@@ -165,7 +170,6 @@ export default function EmployeeProfilePage() {
             <InfoRow label="Job Title"      value={emp.job_title ?? null} />
             <InfoRow label="Work Location"  value={emp.work_location ?? null} />
             <InfoRow label="Start Date"     value={emp.start_date ? emp.start_date.slice(0, 10) : null} />
-            <InfoRow label="Mac Model"      value={emp.macos_username ?? null} />
           </div>
         </div>
 
@@ -174,22 +178,26 @@ export default function EmployeeProfilePage() {
           <div className="section-header">
             <i className="ti ti-device-laptop" style={{ color: 'var(--primary)', fontSize: 15 }} />
             <div className="section-title">Assigned Devices</div>
-            <div className="section-sub">{currentAssets.length} active</div>
+            <div className="section-sub">{currentAssets.length} active{shownRetired.length ? ` · ${shownRetired.length} retired` : ''}</div>
           </div>
           <div style={{ padding: '0 20px 16px' }}>
-            {currentAssets.length === 0 ? (
+            {deviceList.length === 0 ? (
               <div style={{ color: 'var(--text2)', fontSize: 13, padding: '12px 0' }}>No devices assigned.</div>
-            ) : currentAssets.map(a => (
-              <div key={a.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{a.name}</div>
-                {a.model && <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2 }}>{a.model}</div>}
-                <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                  <span className="chip" style={{ fontSize: 10 }}>{a.asset_type}</span>
-                  <Badge value={a.status} />
-                  {a.serial_number && <span style={{ fontSize: 10, fontFamily: "'IBM Plex Mono',monospace", color: 'var(--text2)', alignSelf: 'center' }}>{a.serial_number}</span>}
+            ) : deviceList.map(a => {
+              const retired = a.status === 'RETIRED';
+              return (
+                <div key={a.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)', opacity: retired ? 0.6 : 1 }}>
+                  <div style={{ fontWeight: 600, fontSize: 13, textDecoration: retired ? 'line-through' : 'none' }}>{a.name}</div>
+                  {a.model && <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2, textDecoration: retired ? 'line-through' : 'none' }}>{a.model}</div>}
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className="chip" style={{ fontSize: 10 }}>{a.asset_type}</span>
+                    <Badge value={a.status} />
+                    {retired && <span style={{ fontSize: 10, fontWeight: 700, color: '#991b1b' }}>Awaiting replacement</span>}
+                    {a.serial_number && <span style={{ fontSize: 10, fontFamily: "'IBM Plex Mono',monospace", color: 'var(--text2)', alignSelf: 'center' }}>{a.serial_number}</span>}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -200,6 +208,11 @@ export default function EmployeeProfilePage() {
           <i className="ti ti-apps" style={{ color: 'var(--primary)', fontSize: 15 }} />
           <div className="section-title">Tool Access</div>
           <div className="section-sub">{assignedTools.length} assigned</div>
+          <div className="section-actions">
+            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => navigate('/access-control')}>
+              <i className="ti ti-shield-lock" /> Manage in Access Control
+            </button>
+          </div>
         </div>
         <div style={{ padding: '12px 20px 16px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {assignedTools.length === 0
@@ -269,17 +282,9 @@ export default function EmployeeProfilePage() {
               </div>
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label>Mac Model</label>
-                <select value={form.macos_username} onChange={e => setForm(f => ({ ...f, macos_username: e.target.value }))}>
-                  {MAC_MODELS.map(m => <option key={m}>{m}</option>)}
-                </select>
-              </div>
-              <div className="form-group">
-                <label>Start Date</label>
-                <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
-              </div>
+            <div className="form-group">
+              <label>Start Date</label>
+              <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
             </div>
 
             <div className="form-row">

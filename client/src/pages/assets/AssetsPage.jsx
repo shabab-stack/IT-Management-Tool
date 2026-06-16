@@ -6,6 +6,7 @@ import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 import './AssetsPage.css'
 
 const EMPTY = { name: '', asset_type: '', subcategory: '', serial_number: '', model: '', condition: 'Good', location: '', purchase_date: '', purchase_cost: '', purchased_by: '', warranty_expires_at: '' };
@@ -271,10 +272,12 @@ function AssetInsights({ assets }) {
 export default function AssetsPage() {
   const { data: assets, loading, error, reload } = useAsync(api.list);
   const { data: employees }                       = useAsync(listEmployees);
+  const confirm = useConfirm();
 
   const [search, setSearch]             = useState('');
   const [filterType, setFilterType]     = useState('ALL');
   const [filterLocation, setFilterLoc]  = useState('ALL');
+  const [filterStatus, setFilterStatus] = useState('ALL');
   const [showRetired, setShowRetired]   = useState(false);
   const [showFinance, setShowFinance]   = useState(false);
   const [showInsights, setShowInsights] = useState(false);
@@ -306,6 +309,13 @@ export default function AssetsPage() {
   const activeAssets  = allAssets.filter(a => a.status !== 'RETIRED');
   const retiredAssets = allAssets.filter(a => a.status === 'RETIRED');
 
+  // Employees who already hold an (active) device — excluded from assign dropdowns.
+  const employeesWithDevice = useMemo(
+    () => new Set(activeAssets.filter(a => a.assigned_to).map(a => a.assigned_to)),
+    [assets]
+  );
+  const assignableEmployees = (employees ?? []).filter(e => e.status === 'ACTIVE' && !employeesWithDevice.has(e.id));
+
   const filtered = activeAssets.filter(a => {
     const emp = a.assigned_to ? empMap[a.assigned_to] : null;
     const empName = emp ? `${emp.full_name} ${emp.email}` : '';
@@ -313,7 +323,8 @@ export default function AssetsPage() {
     const matchQ = !q || `${a.name} ${a.serial_number ?? ''} ${a.location ?? ''} ${a.asset_type} ${empName}`.toLowerCase().includes(q);
     const matchT = filterType === 'ALL' || a.asset_type === filterType;
     const matchL = filterLocation === 'ALL' || a.location === filterLocation;
-    return matchQ && matchT && matchL;
+    const matchS = filterStatus === 'ALL' || a.status === filterStatus;
+    return matchQ && matchT && matchL && matchS;
   });
 
   /* stats */
@@ -377,6 +388,14 @@ export default function AssetsPage() {
   }
 
   async function handleBulkRetire() {
+    const n = selectedList.length;
+    const ok = await confirm({
+      title: `Retire ${n} asset${n > 1 ? 's' : ''}`,
+      message: `Retire ${n} asset${n > 1 ? 's' : ''}? This marks them end-of-life and cannot be undone.`,
+      confirmLabel: 'Retire',
+      danger: true,
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       await Promise.all(selectedList.map(a => api.retire(a.id)));
@@ -386,7 +405,8 @@ export default function AssetsPage() {
   }
 
   async function handleRestore(a) {
-    if (!confirm(`Bring "${a.name}" back into the available pool?`)) return;
+    const ok = await confirm({ title: 'Restore asset', message: `Bring "${a.name}" back into the available pool?`, confirmLabel: 'Restore' });
+    if (!ok) return;
     try { await api.restore(a.id); reload(); }
     catch (e) { alert(e.message); }
   }
@@ -485,6 +505,12 @@ export default function AssetsPage() {
             <select value={filterLocation} onChange={e => setFilterLoc(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
               <option value="ALL">All locations</option>
               {locations.map(l => <option key={l}>{l}</option>)}
+            </select>
+            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
+              <option value="ALL">All statuses</option>
+              <option value="AVAILABLE">Available</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="REPAIR">Repair</option>
             </select>
             <button className="btn btn-ghost" onClick={openImport}>
               <i className="ti ti-upload" /> Import
@@ -741,7 +767,7 @@ export default function AssetsPage() {
                 <option value="">Select employee…</option>
                 {activeAsset?.assigned_to && <option value="__UNASSIGN__">— Unassign · keep Available —</option>}
                 {!activeAsset?.assigned_to && <option value="__UNASSIGN__">— Don't assign · keep Available —</option>}
-                {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
+                {assignableEmployees.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>
               {assignEmpId === '__UNASSIGN__' && (
                 <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0 }}>
@@ -796,7 +822,7 @@ export default function AssetsPage() {
               <select value={assignEmpId} onChange={e => setAssignEmpId(e.target.value)}>
                 <option value="">Select employee…</option>
                 <option value="__UNASSIGN__">— Don't assign · keep Available —</option>
-                {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
+                {assignableEmployees.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>
               {assignEmpId === '__UNASSIGN__' && (
                 <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0 }}>

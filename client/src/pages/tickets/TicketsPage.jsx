@@ -180,7 +180,6 @@ export default function TicketsPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: P_DOT[t.priority] ?? '#9ca3af', flexShrink: 0 }} />
                     <span style={{ fontWeight: 600, fontSize: 12 }}>{t.title}</span>
-                    {slaBreached(t) && <span className="badge badge-red" style={{ fontSize: 9 }}>SLA</span>}
                   </div>
                 </td>
                 <td>

@@ -270,7 +270,13 @@ export default function ToolsPage() {
               <label>Employee</label>
               <select value={assignEmpId} onChange={e => setAssignEmpId(e.target.value)}>
                 <option value="">Select employee…</option>
-                {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+                {(() => {
+                  const assigned = new Set((selected?.members ?? []).map(m => m.id));
+                  const options = (employees ?? []).filter(e => e.status === 'ACTIVE' && !assigned.has(e.id));
+                  return options.length
+                    ? options.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)
+                    : <option value="" disabled>Everyone already has this tool</option>;
+                })()}
               </select>
             </div>
           </div>

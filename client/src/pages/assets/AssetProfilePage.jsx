@@ -4,6 +4,7 @@ import * as api from '../../api/assets.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Badge from '../../components/common/Badge.jsx';
 import Modal from '../../components/common/Modal.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 const API_BASE  = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const ASSET_TYPES        = ['Laptop', 'Desktop', 'Monitor', 'Phone', 'Tablet', 'Printer', 'Network', 'Accessory', 'Other'];
@@ -27,9 +28,11 @@ function InfoRow({ label, value }) {
 export default function AssetProfilePage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const confirm = useConfirm();
 
   const [asset,     setAsset]     = useState(null);
   const [employees, setEmployees] = useState([]);
+  const [allAssets, setAllAssets] = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [err,       setErr]       = useState(null);
 
@@ -42,8 +45,8 @@ export default function AssetProfilePage() {
   const [qrOpen,       setQrOpen]       = useState(false);
 
   useEffect(() => {
-    Promise.all([api.getById(id), listEmployees()])
-      .then(([a, emps]) => { setAsset(a); setEmployees(emps ?? []); })
+    Promise.all([api.getById(id), listEmployees(), api.list()])
+      .then(([a, emps, assets]) => { setAsset(a); setEmployees(emps ?? []); setAllAssets(assets ?? []); })
       .catch(e => setErr(e.message))
       .finally(() => setLoading(false));
   }, [id]);
@@ -95,7 +98,8 @@ export default function AssetProfilePage() {
   }
 
   async function handleRestore() {
-    if (!confirm(`Restore "${asset.name}" to the available pool?`)) return;
+    const ok = await confirm({ title: 'Restore asset', message: `Restore "${asset.name}" to the available pool?`, confirmLabel: 'Restore' });
+    if (!ok) return;
     try { const updated = await api.restore(id); setAsset(updated); }
     catch (e) { alert(e.message); }
   }
@@ -108,7 +112,11 @@ export default function AssetProfilePage() {
   const wDays     = daysUntil(asset.warranty_expires_at);
   const warnColor = wDays !== null && wDays < 0 ? '#991b1b' : wDays !== null && wDays <= 30 ? '#92400e' : wDays !== null && wDays <= 90 ? '#854d0e' : 'var(--text1)';
   const isRetired = asset.status === 'RETIRED';
-  const activeEmps = employees.filter(e => e.status === 'ACTIVE');
+  // Only offer employees who don't already hold an active device.
+  const employeesWithDevice = new Set(
+    allAssets.filter(a => a.assigned_to && a.status !== 'RETIRED').map(a => a.assigned_to)
+  );
+  const activeEmps = employees.filter(e => e.status === 'ACTIVE' && !employeesWithDevice.has(e.id));
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>

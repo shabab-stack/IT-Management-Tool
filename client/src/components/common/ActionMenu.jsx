@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
  *     { label: 'View',   icon: 'ti-eye',     onClick: () => openView(row),   disabled: someCondition },
  *   ]} />
  */
-export default function ActionMenu({ items }) {
+export default function ActionMenu({ items, trigger }) {
   const [open, setOpen]   = useState(false);
   const [pos, setPos]     = useState({ top: 0, left: 0 });
   const btnRef            = useRef(null);
@@ -45,14 +45,14 @@ export default function ActionMenu({ items }) {
 
   return (
     <>
-      <button
-        ref={btnRef}
-        className="action-menu-btn"
-        onClick={toggle}
-        title="Actions"
-      >
-        <i className="ti ti-dots" />
-      </button>
+      {trigger
+        ? <button ref={btnRef} onClick={toggle} title="Change"
+            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
+            {trigger}
+          </button>
+        : <button ref={btnRef} className="action-menu-btn" onClick={toggle} title="Actions">
+            <i className="ti ti-dots" />
+          </button>}
 
       {open && createPortal(
         <div

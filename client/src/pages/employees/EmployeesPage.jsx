@@ -8,14 +8,19 @@ import { inviteEmployee } from '../../api/auth.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 import './EmployeePage.css'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 const DEPARTMENTS = ['Engineering', 'Design', 'Product', 'Marketing', 'Sales', 'Operations', 'Finance', 'IT', 'HR', 'Legal'];
-const MAC_MODELS  = ['MacBook Pro 16" M3 Max', 'MacBook Pro 14" M3 Pro', 'MacBook Air 15" M3', 'MacBook Air 13" M3', 'Mac mini M4', 'Mac Studio M2 Ultra'];
 const LOCATIONS   = ['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'];
-const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Engineering', job_title: '', macos_username: MAC_MODELS[0], start_date: '', work_location: '', tool_ids: [] };
+const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Engineering', job_title: '', start_date: '', work_location: '', tool_ids: [] };
+const STATUS_OPTIONS = [
+  { value: 'ACTIVE',     icon: 'ti-circle-check' },
+  { value: 'INACTIVE',   icon: 'ti-circle-pause' },
+  { value: 'OFFBOARDED', icon: 'ti-circle-x' },
+];
 
 export default function EmployeesPage() {
   const { data: employees, loading, error, reload } = useAsync(api.list);
@@ -39,7 +44,16 @@ export default function EmployeesPage() {
   const [sort, setSort] = useState({ field: 'full_name', dir: 'asc' });
 
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const activeTools = (tools ?? []).filter(t => !t.is_deprecated);
+
+  // Real devices assigned to an employee (from the assets register). Prefer active
+  // devices; fall back to a retired-but-not-replaced device so it still shows.
+  const devicesFor = (empId) => {
+    const all = (assets ?? []).filter(a => a.assigned_to === empId);
+    const active = all.filter(a => a.status !== 'RETIRED');
+    return active.length ? active : all;
+  };
 
   const source      = showOffboarded ? offboarded : employees;
   const viewLoading = showOffboarded ? offboarded == null : loading;
@@ -85,7 +99,7 @@ export default function EmployeesPage() {
         case 'department':     return e.department?.toLowerCase() ?? '';
         case 'job_title':      return e.job_title?.toLowerCase() ?? '';
         case 'work_location':  return e.work_location?.toLowerCase() ?? '';
-        case 'macos_username': return e.macos_username?.toLowerCase() ?? '';
+        case 'device':         return (devicesFor(e.id)[0]?.name ?? '').toLowerCase();
         case 'status':         return e.status ?? '';
         default:               return '';
       }
@@ -108,7 +122,6 @@ export default function EmployeesPage() {
       email:         emp.email,
       department:    emp.department ?? 'Engineering',
       job_title:     emp.job_title  ?? '',
-      macos_username: emp.macos_username ?? MAC_MODELS[0],
       start_date:    emp.start_date ? emp.start_date.slice(0, 10) : '',
       work_location: emp.work_location ?? '',
       tool_ids:      Array.isArray(emp.tool_ids) ? emp.tool_ids.filter(Boolean) : [],
@@ -128,7 +141,8 @@ export default function EmployeesPage() {
   function close() { setModal(null); setSelected(null); setDevicesEmp(null); }
 
   async function handleInvite(emp) {
-    if (!confirm(`Send a portal invite to ${emp.full_name} (${emp.email})?`)) return;
+    const ok = await confirm({ title: 'Send portal invite', message: `Send a portal invite to ${emp.full_name} (${emp.email})?`, confirmLabel: 'Send invite' });
+    if (!ok) return;
     try { await inviteEmployee(emp.id); alert(`Invite sent to ${emp.email}. They can set their password from the link.`); }
     catch (e) { alert(e.message); }
   }
@@ -155,6 +169,22 @@ export default function EmployeesPage() {
     try { await api.remove(selected.id); reload(); reloadOffboarded(); close(); }
     catch (e) { setFormError(e.message); }
     finally { setSaving(false); }
+  }
+
+  // Inline status change from the table (without opening the edit modal).
+  async function handleStatusChange(emp, status) {
+    if (status === emp.status) return;
+    const ok = await confirm({
+      title: 'Change status',
+      message: status === 'OFFBOARDED'
+        ? `Set ${emp.full_name} to OFFBOARDED?`
+        : `Change ${emp.full_name}'s status to ${status}?`,
+      confirmLabel: `Set ${status}`,
+      danger: status === 'OFFBOARDED',
+    });
+    if (!ok) return;
+    try { await api.update(emp.id, { status }); reload(); reloadOffboarded(); }
+    catch (e) { alert(e.message); }
   }
 
   return (
@@ -214,10 +244,10 @@ export default function EmployeesPage() {
           <colgroup>
             <col style={{ width: '19%' }} />
             <col style={{ width: '17%' }} />
-            <col style={{ width: '11%' }} />
+            <col style={{ width: '12%' }} />
             <col style={{ width: '13%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '11%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '15%' }} />
             <col />
             <col style={{ width: '52px' }} />
           </colgroup>
@@ -229,7 +259,7 @@ export default function EmployeesPage() {
                 { label: 'Department', field: 'department'     },
                 { label: 'Role',       field: 'job_title'      },
                 { label: 'Location',   field: 'work_location'  },
-                { label: 'Mac',        field: 'macos_username' },
+                { label: 'Device',     field: 'device'         },
                 { label: 'Status',     field: 'status'         },
               ].map(({ label, field }) => (
                 <th key={field} onClick={() => toggleSort(field)} style={{ cursor: 'pointer', userSelect: 'none' }}>
@@ -268,11 +298,37 @@ export default function EmployeesPage() {
                     : <span style={{ color: 'var(--text2)' }}>—</span>}
                 </td>
                 <td>
-                  {emp.macos_username
-                    ? <span className="chip">{emp.macos_username}</span>
-                    : '—'}
+                  {(() => {
+                    const devs = devicesFor(emp.id);
+                    if (!devs.length) return <span style={{ color: 'var(--text2)' }}>—</span>;
+                    return (
+                      <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}>
+                        {devs.slice(0, 2).map(d => {
+                          const retired = d.status === 'RETIRED';
+                          return (
+                            <span key={d.id} className="chip" style={{ textDecoration: retired ? 'line-through' : 'none', opacity: retired ? 0.6 : 1 }}>
+                              <i className="ti ti-device-laptop" style={{ fontSize: 10 }} /> {d.name}
+                            </span>
+                          );
+                        })}
+                        {devs.length > 2 && <span className="chip" style={{ opacity: 0.7 }}>+{devs.length - 2}</span>}
+                      </span>
+                    );
+                  })()}
                 </td>
-                <td><Badge value={emp.status} /></td>
+                <td onClick={e => e.stopPropagation()}>
+                  {showOffboarded
+                    ? <Badge value={emp.status} />
+                    : <ActionMenu
+                        trigger={<span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Badge value={emp.status} /><i className="ti ti-chevron-down" style={{ fontSize: 11, color: 'var(--text2)' }} /></span>}
+                        items={STATUS_OPTIONS.filter(s => s.value !== emp.status).map(s => ({
+                          label: `Set ${s.value}`,
+                          icon: s.icon,
+                          danger: s.value === 'OFFBOARDED',
+                          onClick: () => handleStatusChange(emp, s.value),
+                        }))}
+                      />}
+                </td>
                 <td className="td-actions" onClick={e => e.stopPropagation()}>
                   {!showOffboarded && (
                     <ActionMenu items={[
@@ -326,19 +382,9 @@ export default function EmployeesPage() {
               </div>
             </div>
 
-            <div className="form-row">
-              {modal === 'edit' && (
-                <div className="form-group">
-                  <label>Mac Model</label>
-                  <select value={form.macos_username} onChange={e => setForm(f => ({ ...f, macos_username: e.target.value }))}>
-                    {MAC_MODELS.map(m => <option key={m}>{m}</option>)}
-                  </select>
-                </div>
-              )}
-              <div className="form-group">
-                <label>Start Date</label>
-                <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
-              </div>
+            <div className="form-group">
+              <label>Start Date</label>
+              <input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
             </div>
 
             <div className="form-group">
@@ -453,10 +499,10 @@ export default function EmployeesPage() {
         return (
           <Modal title={`Devices — ${devicesEmp.full_name}`} onClose={close}>
             <div className="modal-body">
-              {retiredAssets.length > 0 && (
+              {empAssets.length === 0 && retiredAssets.length > 0 && (
                 <div style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '10px 12px', marginBottom: 16, fontSize: 12, color: '#92400e', lineHeight: 1.5 }}>
                   <i className="ti ti-alert-triangle" style={{ marginRight: 6 }} />
-                  <strong>{retiredAssets.length} device{retiredAssets.length > 1 ? 's were' : ' was'} retired</strong> and automatically removed from this employee:
+                  <strong>{retiredAssets.length} device{retiredAssets.length > 1 ? 's were' : ' was'} retired</strong> and {retiredAssets.length > 1 ? 'are' : 'is'} awaiting replacement — still shown here until a new device is assigned:
                   <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {retiredAssets.map(a => (
                       <span key={a.id} className="chip" style={{ fontSize: 10, textDecoration: 'line-through', opacity: 0.8 }}>
