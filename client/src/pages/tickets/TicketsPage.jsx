@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/tickets.js';
 import * as usersApi from '../../api/users.js';
@@ -13,6 +13,11 @@ const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 const CATEGORIES = ['Hardware', 'Software', 'Access', 'Network', 'Other'];
 
 const P_DOT = { CRITICAL: '#050505', HIGH: '#581b4e', MEDIUM: '#6f2863', LOW: '#9ca3af' };
+
+// Per-user "seen" tracking so opening a ticket clears its "new" badge until newer messages arrive.
+const tSeenKey = (id, uid) => `ticketSeen:${id}:${uid ?? 'anon'}`;
+const getTicketSeen = (id, uid) => Number(localStorage.getItem(tSeenKey(id, uid)) ?? -1);
+const setTicketSeen = (id, uid, n) => { try { localStorage.setItem(tSeenKey(id, uid), String(n)); } catch { /* ignore */ } };
 
 export default function TicketsPage() {
   const { user } = useAuth();
@@ -64,11 +69,32 @@ export default function TicketsPage() {
 
   async function openDetail(t) {
     setSelected(t); setMsgBody(''); setIsInternal(false); setModal('detail');
+    setTicketSeen(t.id, user?.id, t.unread || 0);   // opening = seen → clears the "new" badge
     const msgs = await api.messages(t.id);
     setMessages(msgs);
   }
 
   function close() { setModal(null); setSelected(null); setMessages([]); }
+
+  // Live-refresh the open conversation: poll every 10s and on tab focus, so
+  // replies from the employee appear without reopening/refreshing.
+  useEffect(() => {
+    if (modal !== 'detail' || !selected?.id) return;
+    let alive = true;
+    const refetch = async () => {
+      try { const msgs = await api.messages(selected.id); if (alive) setMessages(msgs); } catch { /* ignore */ }
+    };
+    const id = setInterval(refetch, 10000);
+    const onFocus = () => { if (document.visibilityState === 'visible') refetch(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [modal, selected?.id]);
 
   async function handleCreate() {
     if (!form.title.trim()) { setFormError('Title is required.'); return; }
@@ -180,6 +206,7 @@ export default function TicketsPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: P_DOT[t.priority] ?? '#9ca3af', flexShrink: 0 }} />
                     <span style={{ fontWeight: 600, fontSize: 12 }}>{t.title}</span>
+                    {t.unread > 0 && t.unread !== getTicketSeen(t.id, user?.id) && <span className="badge badge-red" style={{ fontSize: 9 }}>{t.unread} new</span>}
                   </div>
                 </td>
                 <td>

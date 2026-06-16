@@ -12,13 +12,22 @@ export async function list() {
   const { rows } = await pool.query(
     `SELECT t.*,
             u.full_name  AS assignee_name,
-            e.full_name  AS reporter_name
+            e.full_name  AS reporter_name,
+            -- "new for IT": employee messages that arrived after IT's last reply
+            (SELECT COUNT(*) FROM ticket_messages m
+              WHERE m.ticket_id = t.id
+                AND m.author_kind = 'EMPLOYEE'
+                AND m.created_at > COALESCE(
+                      (SELECT MAX(m2.created_at) FROM ticket_messages m2
+                        WHERE m2.ticket_id = t.id AND m2.author_kind = 'IT'),
+                      '-infinity'::timestamptz)
+            ) AS unread
      FROM tickets t
      LEFT JOIN users     u ON u.id = t.assignee_id
      LEFT JOIN employees e ON e.id = t.reporter_id
      ORDER BY t.created_at DESC`
   );
-  return rows;
+  return rows.map(r => ({ ...r, unread: Number(r.unread) }));
 }
 
 export async function getById(id) {

@@ -5,11 +5,21 @@ import * as self from '../../api/self.js';
 import * as dashboardApi from '../../api/dashboard.js';
 import murzilliLogo from '../../assets/murzilli-logo.svg';
 
+// Per-user "seen" tracking so a checked notification count clears (and stays
+// cleared across reloads) until something new arrives.
+const seenKey = (scope, uid) => `notifSeen:${scope}:${uid ?? 'anon'}`;
+const getSeen = (scope, uid) => Number(localStorage.getItem(seenKey(scope, uid)) || 0);
+const setSeen = (scope, uid, n) => { try { localStorage.setItem(seenKey(scope, uid), String(n)); } catch { /* ignore */ } };
+
 function NotificationBell() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [data, setData]   = useState({ count: 0, items: [] });
+  const [seen, setSeenState] = useState(0);
   const [open, setOpen]   = useState(false);
   const ref = useRef(null);
+
+  useEffect(() => { setSeenState(getSeen('bell', user?.id)); }, [user?.id]);
 
   useEffect(() => {
     let alive = true;
@@ -25,11 +35,21 @@ function NotificationBell() {
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
+  // Opening the panel = the user has checked their notifications → mark as seen.
+  function togglePanel() {
+    setOpen(o => {
+      if (!o) { setSeen('bell', user?.id, data.count); setSeenState(data.count); }
+      return !o;
+    });
+  }
+
+  const showBadge = data.count > 0 && data.count > seen;
+
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button className="bell-btn" onClick={() => setOpen(o => !o)} title="Notifications" aria-label="Notifications">
+      <button className="bell-btn" onClick={togglePanel} title="Notifications" aria-label="Notifications">
         <i className="ti ti-bell" aria-hidden="true" />
-        {data.count > 0 && (
+        {showBadge && (
           <span className="bell-badge">{data.count}</span>
         )}
       </button>
@@ -152,6 +172,21 @@ export default function AppLayout() {
     return () => { alive = false; clearInterval(id); };
   }, [isEmployee]);
 
+  // For employees, visiting a tab marks its notifications as seen so the badge clears.
+  const [, bumpSeen] = useState(0);
+  useEffect(() => {
+    if (!isEmployee) return;
+    let changed = false;
+    Object.keys(badges).forEach(route => {
+      const onRoute = location.pathname === route || location.pathname.startsWith(route + '/');
+      if (onRoute && (badges[route] || 0) > getSeen(route, user?.id)) {
+        setSeen(route, user?.id, badges[route] || 0);
+        changed = true;
+      }
+    });
+    if (changed) bumpSeen(t => t + 1);
+  }, [location.pathname, badges, isEmployee, user?.id]);
+
   const segment = location.pathname.replace('/', '') || (isEmployee ? 'my' : 'dashboard');
   const meta = PANEL_META[segment]
     ?? (segment.startsWith('employees/') ? PANEL_META['employees/'] : null)
@@ -182,6 +217,8 @@ export default function AppLayout() {
             <div className="nav-label">{section.label}</div>
             {section.items.map(item => {
               const count = badges[item.to] || 0;
+              // Employees: only show the badge for counts they haven't seen yet.
+              const showBadge = count > 0 && (!isEmployee || count > getSeen(item.to, user?.id));
               return (
                 <NavLink
                   key={item.to}
@@ -191,7 +228,7 @@ export default function AppLayout() {
                 >
                   <i className={`ti ${item.icon}`} />
                   {item.label}
-                  {count > 0 && <span className="nav-badge">{count > 99 ? '99+' : count}</span>}
+                  {showBadge && <span className="nav-badge">{count > 99 ? '99+' : count}</span>}
                 </NavLink>
               );
             })}
