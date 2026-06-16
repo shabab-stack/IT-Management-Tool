@@ -31,11 +31,12 @@ export async function addMessage(requestId, body, user) {
 export async function list() {
   const { rows } = await pool.query(
     `SELECT er.*,
-            e.full_name     AS employee_name,
-            e.department    AS employee_department,
-            e.email         AS employee_email,
-            u.full_name     AS reviewer_name,
-            mgr.full_name   AS manager_name
+            e.full_name      AS employee_name,
+            e.department     AS employee_department,
+            e.work_location  AS employee_location,
+            e.email          AS employee_email,
+            u.full_name      AS reviewer_name,
+            mgr.full_name    AS manager_name
        FROM equipment_requests er
        JOIN employees e ON e.id = er.employee_id
        LEFT JOIN users u ON u.id = er.reviewed_by

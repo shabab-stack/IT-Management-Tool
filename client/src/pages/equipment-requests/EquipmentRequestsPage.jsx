@@ -38,12 +38,18 @@ export default function EquipmentRequestsPage() {
   const { data: employees } = useAsync(listEmployees);
 
   const [filter, setFilter]       = useState('ALL');
+  const [search, setSearch]       = useState('');
   const [modal, setModal]         = useState(null);
   const [note, setNote]           = useState('');
   const [forwardTo, setForwardTo] = useState('');
   const [saving, setSaving]       = useState(false);
 
-  const filtered = (requests ?? []).filter(r => filter === 'ALL' || r.status === filter);
+  const filtered = (requests ?? []).filter(r => {
+    const matchStatus = filter === 'ALL' || r.status === filter;
+    const q = search.toLowerCase();
+    const matchQ = !q || `${r.employee_name ?? ''} ${r.employee_location ?? ''} ${r.employee_department ?? ''} ${r.employee_email ?? ''} ${r.item_type ?? ''}`.toLowerCase().includes(q);
+    return matchStatus && matchQ;
+  });
   const pendingCount = (requests ?? []).filter(r => r.status === 'PENDING').length;
 
   function openDetail(req)        { setModal({ type: 'detail', req }); }
@@ -79,6 +85,10 @@ export default function EquipmentRequestsPage() {
             )}
           </div>
           <div className="section-actions">
+            <div className="search-box">
+              <i className="ti ti-search" style={{ color: 'var(--text2)', fontSize: 14 }} />
+              <input placeholder="Search name, office, item…" value={search} onChange={e => setSearch(e.target.value)} />
+            </div>
             {['ALL', 'PENDING', 'APPROVED', 'REJECTED'].map(s => (
               <button key={s} className={`btn ${filter === s ? 'btn-primary' : 'btn-ghost'}`} style={{ fontSize: 11 }} onClick={() => setFilter(s)}>
                 {s === 'ALL' ? 'All' : s.charAt(0) + s.slice(1).toLowerCase()}
@@ -92,18 +102,23 @@ export default function EquipmentRequestsPage() {
         <table>
           <thead>
             <tr>
-              {['Employee', 'Item Requested', 'Qty', 'Urgency', 'Status', 'Submitted'].map(h => <th key={h}>{h}</th>)}
+              {['Employee', 'Office', 'Item Requested', 'Qty', 'Urgency', 'Status', 'Submitted'].map(h => <th key={h}>{h}</th>)}
               <th className="th-actions"></th>
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={7} className="empty-row">No requests found.</td></tr>}
+            {loading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
+            {!loading && filtered.length === 0 && <tr><td colSpan={8} className="empty-row">No requests found.</td></tr>}
             {filtered.map(r => (
               <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => openDetail(r)}>
                 <td>
                   <div style={{ fontWeight: 600, fontSize: 12 }}>{r.employee_name}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text2)' }}>{r.employee_department}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text2)' }}>{r.employee_department ?? '—'}</div>
+                </td>
+                <td>
+                  {r.employee_location
+                    ? <span className="chip"><i className="ti ti-map-pin" style={{ fontSize: 10 }} /> {r.employee_location}</span>
+                    : <span style={{ color: 'var(--text2)' }}>—</span>}
                 </td>
                 <td>
                   <div style={{ fontWeight: 600, fontSize: 12 }}>{r.item_type}</div>
@@ -140,7 +155,9 @@ export default function EquipmentRequestsPage() {
         <Modal title="Request Details" onClose={close}>
           <div className="modal-body">
             <div style={{ paddingBottom: 4 }}>
-              <DetailRow label="Employee"     value={`${modal.req.employee_name} · ${modal.req.employee_department}`} />
+              <DetailRow label="Employee"     value={modal.req.employee_name} />
+              <DetailRow label="Department"   value={modal.req.employee_department ?? '—'} />
+              <DetailRow label="Office"       value={modal.req.employee_location ?? '—'} />
               <DetailRow label="Email"        value={modal.req.employee_email} />
               <DetailRow label="Item"         value={`${modal.req.item_type}${modal.req.quantity > 1 ? ` × ${modal.req.quantity}` : ''}`} />
               <DetailRow label="Urgency"      value={<span className="badge" style={{ fontSize: 10, ...URGENCY_COLORS[modal.req.urgency] }}>{modal.req.urgency}</span>} />
