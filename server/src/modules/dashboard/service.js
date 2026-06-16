@@ -38,7 +38,7 @@ function toCsv(rows) {
 
 const MODULE_QUERIES = {
   employees: `SELECT id, full_name, email, department, status, created_at FROM employees WHERE deleted_at IS NULL`,
-  assets:    `SELECT id, name, asset_type, serial_number, status, location, purchase_cost, warranty_expires_at FROM assets`,
+  assets:    `SELECT id, name, asset_type, serial_number, status, location, purchase_cost, purchased_by, warranty_expires_at FROM assets`,
   tickets:   `SELECT id, title, priority, status, category, created_at, resolved_at FROM tickets`,
   tools:     `SELECT id, name, vendor, monthly_cost, renewal_date, is_deprecated FROM tools`,
 };
