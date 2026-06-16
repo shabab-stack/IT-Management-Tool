@@ -93,11 +93,22 @@ describe('Status flow (FR-TKT-03)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('rejects reopening a CLOSED ticket (CLOSED is terminal)', async () => {
+  it('reopens a CLOSED ticket back to OPEN, but not directly to another state', async () => {
     const t = (await createTicket(adminToken)).body;
     await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'RESOLVED' });
     await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'CLOSED' });
-    const res = await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'OPEN' });
+
+    // Reopen → OPEN is allowed
+    const reopen = await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'OPEN' });
+    expect(reopen.status).toBe(200);
+    expect(reopen.body.status).toBe('OPEN');
+  });
+
+  it('does not allow a CLOSED ticket to jump straight to PENDING (must reopen first)', async () => {
+    const t = (await createTicket(adminToken)).body;
+    await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'RESOLVED' });
+    await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'CLOSED' });
+    const res = await request(app).patch(`/api/tickets/${t.id}`).set(...bearer(adminToken)).send({ status: 'PENDING' });
     expect(res.status).toBe(400);
   });
 });

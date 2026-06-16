@@ -12,6 +12,7 @@ const MAP = {
   RETIRED:              'badge-gray',
   // tickets
   OPEN:                 'badge-blue',
+  REOPENED:             'badge-amber',
   IN_PROGRESS:          'badge-amber',
   PENDING:              'badge-amber',
   RESOLVED:             'badge-green',

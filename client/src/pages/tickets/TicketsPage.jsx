@@ -14,6 +14,9 @@ const CATEGORIES = ['Hardware', 'Software', 'Access', 'Network', 'Other'];
 
 const P_DOT = { CRITICAL: '#050505', HIGH: '#581b4e', MEDIUM: '#6f2863', LOW: '#9ca3af' };
 
+// An OPEN ticket that was previously closed shows as REOPENED (display only).
+const displayStatus = (t) => (t.status === 'OPEN' && t.closed_at) ? 'REOPENED' : t.status;
+
 // Per-user "seen" tracking so opening a ticket clears its "new" badge until newer messages arrive.
 const tSeenKey = (id, uid) => `ticketSeen:${id}:${uid ?? 'anon'}`;
 const getTicketSeen = (id, uid) => Number(localStorage.getItem(tSeenKey(id, uid)) ?? -1);
@@ -123,6 +126,7 @@ export default function TicketsPage() {
   }
 
   async function handleStatusFromDetail(status) {
+    if (status === selected.status) return;
     try {
       await api.update(selected.id, { status });
       setSelected(s => ({ ...s, status }));
@@ -215,7 +219,7 @@ export default function TicketsPage() {
                     : <span style={{ fontSize: 12, color: 'var(--text2)' }}>—</span>}
                 </td>
                 <td><Badge value={t.priority} /></td>
-                <td><Badge value={t.status} /></td>
+                <td><Badge value={displayStatus(t)} /></td>
                 <td>
                   {t.assignee_name
                     ? <span style={{ fontSize: 12, color: 'var(--text1)' }}>{t.assignee_name}</span>
@@ -287,7 +291,7 @@ export default function TicketsPage() {
           <div className="modal-body">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               <Badge value={selected.priority} />
-              <Badge value={selected.status} />
+              <Badge value={displayStatus(selected)} />
               {selected.category && <span className="chip">{selected.category}</span>}
               {selected.sla_deadline && (
                 <span className="chip" style={slaBreached(selected) ? { color: '#991b1b', background: '#fee2e2' } : {}}>
