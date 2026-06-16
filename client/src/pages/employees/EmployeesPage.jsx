@@ -404,7 +404,7 @@ export default function EmployeesPage() {
             {modal === 'create' && (
               <p style={{ fontSize: 11, color: 'var(--text2)', margin: '2px 0 8px', textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
                 <i className="ti ti-info-circle" style={{ marginRight: 4 }} />
-                Device assignment happens in <strong>Lifecycle → Onboard</strong> where you can pick from available stock.
+                After creating the employee, assign a device from <strong>Assets → Assign</strong> (or via <strong>Lifecycle → Onboard</strong>).
               </p>
             )}
 
@@ -436,7 +436,7 @@ export default function EmployeesPage() {
             ) : (
               <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
                 <i className="ti ti-info-circle" style={{ marginRight: 4 }} />
-                Tool access and asset assignments are granted later via <strong>Lifecycle → Onboard</strong>.
+                Tool access is set on the employee's <strong>Edit</strong> screen (or during <strong>Lifecycle → Onboard</strong>).
               </p>
             )}
           </div>
