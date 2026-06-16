@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import { list } from '../../api/audit.js';
+import Modal from '../../components/common/Modal.jsx';
 
 const ENTITIES = ['', 'asset', 'employee', 'ticket', 'tool', 'm365_license', 'lifecycle'];
 const ACTIONS  = ['', 'CREATE', 'UPDATE', 'DELETE', 'ASSIGN', 'RETIRE', 'REVOKE', 'LOGIN', 'LOGOUT', 'FAILED_LOGIN', 'LOCKED'];
@@ -77,12 +78,81 @@ const ACTION_CLS = {
   LOGOUT: 'badge-gray',
 };
 
+const fmtVal = (v) => v === null || v === undefined ? 'null' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+// Full (uncropped) field-by-field diff for the detail modal.
+function changedFields(before, after) {
+  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})].filter(k => !SKIP.has(k)));
+  return [...keys].filter(k => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k])).sort();
+}
+
+function AuditDetail({ log, onClose }) {
+  const before = log.before_state, after = log.after_state;
+  const fields = changedFields(before, after);
+
+  const Row = ({ label, children }) => (
+    <div style={{ display: 'flex', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border)', fontSize: 12 }}>
+      <div style={{ width: 110, color: 'var(--text2)', fontWeight: 700, textTransform: 'uppercase', fontSize: 10, letterSpacing: '.5px', flexShrink: 0, paddingTop: 1 }}>{label}</div>
+      <div style={{ color: 'var(--text1)', wordBreak: 'break-word', flex: 1 }}>{children}</div>
+    </div>
+  );
+
+  return (
+    <Modal title="Audit Entry" onClose={onClose} icon={<i className="ti ti-shield-check" />}>
+      <div className="modal-body">
+        <Row label="Timestamp">{new Date(log.created_at).toLocaleString()}</Row>
+        <Row label="Actor">{log.actor_name ? `${log.actor_name} · ${log.actor_email}` : 'system'}</Row>
+        <Row label="Action"><span className={`badge ${ACTION_CLS[log.action] ?? 'badge-gray'}`}>{log.action}</span></Row>
+        <Row label="Entity"><span className="chip">{log.entity}</span></Row>
+        <Row label="Entity ID"><span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11 }}>{log.entity_id ?? '—'}</span></Row>
+        <Row label="IP"><span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11 }}>{log.ip_address ?? '—'}</span></Row>
+
+        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '.8px', margin: '16px 0 8px' }}>Changes</div>
+        {fields.length === 0 ? (
+          <div style={{ fontSize: 12, color: 'var(--text2)' }}>No field-level changes recorded.</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {fields.map(k => (
+              <div key={k} style={{ background: 'var(--bg3)', borderRadius: 6, padding: '8px 10px', fontSize: 11, fontFamily: "'IBM Plex Mono',monospace" }}>
+                <div style={{ fontWeight: 700, color: 'var(--text1)', marginBottom: 4 }}>{k}</div>
+                {before && <div style={{ color: '#dc2626', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>− {fmtVal(before[k])}</div>}
+                {after && <div style={{ color: '#16a34a', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>+ {fmtVal(after[k])}</div>}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Full raw snapshots */}
+        {(before || after) && (
+          <details style={{ marginTop: 14 }}>
+            <summary style={{ cursor: 'pointer', fontSize: 11, fontWeight: 700, color: 'var(--primary)' }}>Raw before / after</summary>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 8 }}>
+              {[['Before', before], ['After', after]].map(([label, obj]) => (
+                <div key={label}>
+                  <div style={{ fontSize: 10, color: 'var(--text2)', fontWeight: 700, marginBottom: 4 }}>{label}</div>
+                  <pre style={{ margin: 0, background: 'var(--bg3)', borderRadius: 6, padding: 10, fontSize: 10, lineHeight: 1.5, maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                    {obj ? JSON.stringify(obj, null, 2) : '—'}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+      <div className="modal-footer">
+        <button className="btn btn-ghost" onClick={onClose}>Close</button>
+      </div>
+    </Modal>
+  );
+}
+
 const EMPTY = { from: '', to: '', entity: '', action: '', limit: 100 };
 
 export default function AuditPage() {
   const [filters, setFilters] = useState(EMPTY);
   // applied is the snapshot that actually drives the fetch
   const [applied, setApplied] = useState(EMPTY);
+  const [selected, setSelected] = useState(null);   // log row open in the detail modal
 
   const { data: logs, loading, error } = useAsync(() => {
     const params = {};
@@ -158,7 +228,7 @@ export default function AuditPage() {
             {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
             {!loading && (logs ?? []).length === 0 && <tr><td colSpan={7} className="empty-row">No log entries match the current filters.</td></tr>}
             {(logs ?? []).map(l => (
-              <tr key={l.id}>
+              <tr key={l.id} onClick={() => setSelected(l)} style={{ cursor: 'pointer' }}>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)', whiteSpace: 'nowrap' }}>{new Date(l.created_at).toLocaleString()}</td>
                 <td>
                   {l.actor_name
@@ -172,7 +242,7 @@ export default function AuditPage() {
                 <td><span className="chip">{l.entity}</span></td>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{l.entity_id ? l.entity_id.slice(0, 8) + '…' : '—'}</td>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{l.ip_address ?? '—'}</td>
-                <td style={{ minWidth: 160 }}>
+                <td style={{ minWidth: 160 }} onClick={e => e.stopPropagation()}>
                   <ChangeDiff before={l.before_state} after={l.after_state} />
                 </td>
               </tr>
@@ -180,6 +250,8 @@ export default function AuditPage() {
           </tbody>
         </table>
       </div>
+
+      {selected && <AuditDetail log={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }
