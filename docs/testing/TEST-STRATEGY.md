@@ -44,8 +44,12 @@ DB would mostly test our mocks.
 | Server test runner | **Jest 30** (ESM via `--experimental-vm-modules`) | Already in `devDependencies`; matches the project's native ESM |
 | HTTP assertions | **Supertest** | Drives the real Express app in-process, no port binding |
 | Test database | **Disposable Postgres 16** (`docker-compose.test.yml`) | Same engine as prod; ephemeral (tmpfs), isolated on port 5434 |
-| Client (planned) | **Vitest + React Testing Library** | Native Vite integration, fast |
+| Client (starter in place) | **Vitest + React Testing Library** | `cd client && npm test`; covers shared UI primitives so far |
 | E2E (planned) | **Playwright** | Cross-browser, good CI story |
+
+> **Running the server suite without Docker:** `cd server && npm run test:local`
+> runs against a local `it_management_test` Postgres as your OS superuser (auto-creates
+> the DB). Use `npm run test:int` when Docker is available (disposable DB).
 
 ## 4. Database strategy
 

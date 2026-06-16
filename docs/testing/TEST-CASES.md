@@ -62,8 +62,12 @@ Implemented in `server/src/modules/employees/__tests__/employees.integration.tes
 | TC-EMP-04 | FR-EMP-03 | Bulk import: partial success with per-row error on duplicate email | Integration | ✅ |
 | TC-EMP-05 | FR-EMP-01 | 404 for a missing employee | Integration | ✅ |
 | TC-EMP-06 | FR-AUTH-03 | RBAC: create blocked for AUDITOR/READ_ONLY; read allowed for all; delete blocked for AUDITOR, allowed for IT_MANAGER | Integration | ✅ |
-| TC-EMP-07 | FR-EMP-02 | Profile aggregates assigned assets & tools | Integration | 🟡 |
-| TC-EMP-08 | FR-EMP-06 | Activity history spans tickets/assets/access, time-ordered | Integration | 🟡 |
+| TC-EMP-07 | FR-EMP-01/05 | `?offboarded=true` lists only soft-deleted employees; default list excludes them | Integration | ✅ |
+| TC-EMP-08 | FR-EMP-02 | Profile aggregates assigned assets & tools | Integration | 🟡 |
+| TC-EMP-09 | FR-EMP-06 | Activity history spans tickets/assets/access, time-ordered | Integration | 🟡 |
+
+> **Offboard returns devices:** soft-deleting an employee also releases their
+> non-retired assets back to the available pool (matches the Lifecycle offboard).
 
 > **Bug found & fixed (migration `008_employee_name_fields.sql`):** the employee
 > service reads/writes `first_name`, `last_name`, `job_title`, `start_date` on the
@@ -111,11 +115,19 @@ Implemented in `server/src/modules/tickets/__tests__/tickets.integration.test.js
 | TC-TKT-04 | FR-TKT-04 | Internal messages hidden from READ_ONLY/AUDITOR, shown to IT_ADMIN/IT_MANAGER | Integration | ✅ |
 | TC-TKT-05 | FR-TKT-04 | `author_kind` stamped from poster role (READ_ONLY→EMPLOYEE, IT→IT) | Integration | ✅ |
 | TC-TKT-06 | FR-AUTH-03 | Update blocked for AUDITOR/READ_ONLY (needs write) | Integration | ✅ |
-| TC-TKT-07 | FR-TKT-03 | Illegal jump OPEN→CLOSED rejected; reopening CLOSED rejected (terminal) | Integration | ✅ |
-| TC-TKT-08 | FR-TKT-03 | Status machine `canTransition()` legal/illegal/terminal rules | Unit | ✅ |
-| TC-TKT-09 | FR-TKT-06 | `slaDeadline()` / `slaHoursFor()` priority→window mapping + default | Unit | ✅ |
-| TC-TKT-10 | FR-TKT-06 | SLA breach alert fires once | Unit | 🟡 (needs breach job) |
-| TC-TKT-11 | FR-TKT-05 | Critical ticket triggers email + Slack alert (mocked) | Integration | 🟡 (needs alert) |
+| TC-TKT-07 | FR-TKT-03 | Illegal jump OPEN→CLOSED rejected; close allowed from PENDING/IN_PROGRESS | Integration | ✅ |
+| TC-TKT-08 | FR-TKT-03 | Reopen: CLOSED→OPEN allowed; CLOSED→PENDING rejected (must reopen first) | Integration | ✅ |
+| TC-TKT-09 | FR-TKT-03 | Status machine `canTransition()` legal/illegal/reopen rules | Unit | ✅ |
+| TC-TKT-10 | FR-TKT-06 | `slaDeadline()` / `slaHoursFor()` priority→window mapping + default | Unit | ✅ |
+| TC-TKT-11 | FR-TKT-04 | Admin list `unread` = employee msgs newer than IT's last reply ("N new" badge) | Integration | ✅ |
+| TC-TKT-12 | FR-TKT-06 | SLA breach alert fires once | Unit | 🟡 (needs breach job) |
+| TC-TKT-13 | FR-TKT-05 | Critical ticket triggers email + Slack alert (mocked) | Integration | 🟡 (needs alert) |
+
+> **Behaviour notes:** a ticket can be closed directly from PENDING/IN_PROGRESS (no
+> "illegal transition" error); a CLOSED ticket is reopened by setting it back to
+> OPEN and then displays as **REOPENED** (UI label derived from `closed_at`; the
+> stored status stays OPEN — no schema change). Conversation threads live-poll
+> every 10s; the admin "new" badge clears when the ticket is opened.
 
 ---
 
@@ -206,26 +218,48 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 | Module | Cases | Automated | Planned |
 |--------|------:|----------:|--------:|
 | Auth & Access | 21 | 16 | 5 |
-| Employees | 8 | 6 | 2 |
+| Employees | 9 | 7 | 2 |
 | Assets | 11 | 11 | 0 |
-| Tickets | 11 | 9 | 2 |
+| Tickets | 13 | 11 | 2 |
 | Tools | 7 | 7 | 0 |
 | M365 | 5 | 4 | 1 |
 | Lifecycle | 5 | 5 | 0 |
 | Dashboard | 4 | 3 | 1 |
 | Audit | 5 | 4 | 1 |
-| **Total** | **77** | **65** | **12** |
+| **Total** | **80** | **68** | **12** |
 
-> Test count by `npm test`: **151 passing, 0 skipped** across 14 suites — 9
-> integration suites + 5 unit suites (RBAC matrix, SLA, ticket status machine,
-> warranty window, renewal reminders). Catalog cases often map to several
-> assertions / `describe.each` rows.
+> Test count: **153 passing, 0 skipped** across 14 server suites — 9 integration
+> + 5 unit (RBAC matrix, SLA, ticket status machine, warranty window, renewal
+> reminders). Catalog cases often map to several assertions / `describe.each` rows.
+>
+> **Running the suite:** `npm run test:int` (spins up a disposable Postgres via
+> Docker), or `npm run test:local` (runs against a local `it_management_test`
+> Postgres as your OS superuser — no Docker needed).
+>
+> **Client/UI tests:** a Vitest + React Testing Library layer covers shared UI
+> primitives (see "Client tests" below); most page-level UI is still uncovered.
 >
 > Remaining planned cases all require **building the underlying feature first**:
 > the SLA-breach + critical-ticket alert jobs (FR-TKT-05/06), the M365 risk-score
 > formula (FR-M365-03 — "needs an owner"), KPI drill-down endpoints (FR-DASH-02),
 > and the redaction of secrets in audit before/after (FR-AUDIT-01), plus a few
 > auth edge cases (invite/reset flows, token-family revocation).
+
+## Client tests (Vitest + React Testing Library)
+
+The frontend has its own test runner (separate from the server's Jest suite):
+`cd client && npm test` (or `npm run test:watch`). Config lives in `vite.config.js`
+(`test` block, jsdom env) with matchers from `src/test/setup.js`.
+
+| ID | Component | What it checks | Status |
+|----|-----------|----------------|--------|
+| TC-UI-01 | `Badge` | Renders the value (underscores spaced); maps AVAILABLE→green, REOPENED→amber, CLOSED→gray; unknown→gray | ✅ |
+| TC-UI-02 | `ConfirmProvider` / `useConfirm` | Shows the dialog, resolves **true** on confirm and **false** on cancel, and closes after | ✅ |
+
+> Current client count: **2 files, 5 tests passing.** This is a starter layer
+> covering shared UI primitives. Page-level components (Employees/Assets/Tickets
+> pages, dashboard widgets, filters) are **not yet covered** — they need the API
+> modules mocked and a router/provider wrapper; that's the next expansion.
 
 ## Bugs & gaps found by this suite
 
