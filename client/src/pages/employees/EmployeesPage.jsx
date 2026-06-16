@@ -436,7 +436,7 @@ export default function EmployeesPage() {
             ) : (
               <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
                 <i className="ti ti-info-circle" style={{ marginRight: 4 }} />
-                Tool access is set on the employee's <strong>Edit</strong> screen (or during <strong>Lifecycle → Onboard</strong>).
+                Assign tools from <strong>Tools &amp; Apps → Assign Seat</strong>, the employee's <strong>Edit</strong> screen, or during <strong>Lifecycle → Onboard</strong>.
               </p>
             )}
           </div>
