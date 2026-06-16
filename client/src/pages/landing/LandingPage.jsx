@@ -4,7 +4,7 @@ import murzilliLogo from '../../assets/murzilli-logo.svg';
 
 const FEATURES = [
   { icon: 'ti-devices',        title: 'Asset Tracking',     desc: 'Every laptop, phone and peripheral tracked from purchase to retirement.' },
-  { icon: 'ti-ticket',         title: 'IT Ticketing',       desc: 'Capture, triage and resolve support requests with full SLA visibility.' },
+  { icon: 'ti-ticket',         title: 'IT Ticketing',       desc: 'Capture, triage and resolve support requests with a full conversation history.' },
   { icon: 'ti-users-group',    title: 'People & Onboarding',desc: 'Provision new joiners and offboard leavers in a single guided flow.' },
   { icon: 'ti-license',        title: 'Software & M365',    desc: 'Manage SaaS subscriptions, licences and email accounts in one place.' },
   { icon: 'ti-refresh',        title: 'Lifecycle Automation',desc: 'Standardised joiner / mover / leaver packages, applied consistently.' },

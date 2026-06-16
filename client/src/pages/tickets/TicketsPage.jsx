@@ -145,8 +145,6 @@ export default function TicketsPage() {
     finally { setSaving(false); }
   }
 
-  const slaBreached = (t) => t.sla_deadline && new Date(t.sla_deadline) < Date.now() && !['RESOLVED', 'CLOSED'].includes(t.status);
-
   return (
     <div>
 
@@ -198,14 +196,14 @@ export default function TicketsPage() {
         <table>
           <thead>
             <tr>
-              {['Title', 'Raised By', 'Priority', 'Status', 'Assigned To', 'Category', 'SLA', 'Created'].map(h => <th key={h}>{h}</th>)}
+              {['Title', 'Raised By', 'Priority', 'Status', 'Assigned To', 'Category', 'Created'].map(h => <th key={h}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={8} className="empty-row">No tickets found.</td></tr>}
+            {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
+            {!loading && filtered.length === 0 && <tr><td colSpan={7} className="empty-row">No tickets found.</td></tr>}
             {filtered.map(t => (
-              <tr key={t.id} style={{ cursor: 'pointer', ...(slaBreached(t) ? { background: 'rgba(88,27,78,.06)' } : {}) }} onClick={() => openDetail(t)}>
+              <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => openDetail(t)}>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: P_DOT[t.priority] ?? '#9ca3af', flexShrink: 0 }} />
@@ -227,9 +225,6 @@ export default function TicketsPage() {
                   }
                 </td>
                 <td>{t.category ?? '—'}</td>
-                <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: slaBreached(t) ? '#991b1b' : 'var(--text2)' }}>
-                  {t.sla_deadline ? new Date(t.sla_deadline).toLocaleDateString() : '—'}
-                </td>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>
                   {new Date(t.created_at).toLocaleDateString()}
                 </td>
@@ -293,11 +288,6 @@ export default function TicketsPage() {
               <Badge value={selected.priority} />
               <Badge value={displayStatus(selected)} />
               {selected.category && <span className="chip">{selected.category}</span>}
-              {selected.sla_deadline && (
-                <span className="chip" style={slaBreached(selected) ? { color: '#991b1b', background: '#fee2e2' } : {}}>
-                  SLA: {new Date(selected.sla_deadline).toLocaleDateString()}
-                </span>
-              )}
             </div>
 
             {/* Reporter row */}

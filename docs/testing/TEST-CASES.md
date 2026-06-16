@@ -101,14 +101,13 @@ Implemented in `server/src/modules/assets/__tests__/assets.integration.test.js`.
 
 ---
 
-## Tickets  → FR-TKT-01..06
+## Tickets  → FR-TKT-01..05
 
 Implemented in `server/src/modules/tickets/__tests__/tickets.integration.test.js`.
 
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
 | TC-TKT-01 | FR-TKT-01 | Any role (incl. READ_ONLY) can create a ticket | Integration | ✅ |
-| TC-TKT-02 | FR-TKT-06 | SLA deadline set from priority (CRITICAL 4h, MEDIUM 24h) | Integration | ✅ |
 | TC-TKT-03 | FR-TKT-03 | Status flow: RESOLVED sets `resolved_at`, CLOSED sets `closed_at`, full happy path | Integration | ✅ |
 | TC-TKT-04 | FR-TKT-04 | Internal messages hidden from READ_ONLY/AUDITOR, shown to IT_ADMIN/IT_MANAGER | Integration | ✅ |
 | TC-TKT-05 | FR-TKT-04 | `author_kind` stamped from poster role (READ_ONLY→EMPLOYEE, IT→IT) | Integration | ✅ |
@@ -116,10 +115,11 @@ Implemented in `server/src/modules/tickets/__tests__/tickets.integration.test.js
 | TC-TKT-07 | FR-TKT-03 | Illegal jump OPEN→CLOSED rejected; close allowed from PENDING/IN_PROGRESS | Integration | ✅ |
 | TC-TKT-08 | FR-TKT-03 | Reopen: CLOSED→OPEN allowed; CLOSED→PENDING rejected (must reopen first) | Integration | ✅ |
 | TC-TKT-09 | FR-TKT-03 | Status machine `canTransition()` legal/illegal/reopen rules | Unit | ✅ |
-| TC-TKT-10 | FR-TKT-06 | `slaDeadline()` / `slaHoursFor()` priority→window mapping + default | Unit | ✅ |
 | TC-TKT-11 | FR-TKT-04 | Admin list `unread` = employee msgs newer than IT's last reply ("N new" badge) | Integration | ✅ |
-| TC-TKT-12 | FR-TKT-06 | SLA breach alert fires once | Unit | 🟡 (needs breach job) |
 | TC-TKT-13 | FR-TKT-05 | Critical ticket triggers email + Slack alert (mocked) | Integration | 🟡 (needs alert) |
+
+> **Note:** the SLA-deadline / breach feature (formerly FR-TKT-06) was removed —
+> tickets no longer carry an SLA window or breach indicator.
 
 > **Behaviour notes:** a ticket can be closed directly from PENDING/IN_PROGRESS (no
 > "illegal transition" error); a CLOSED ticket is reopened by setting it back to
@@ -218,16 +218,16 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 | Auth & Access | 21 | 21 | 0 |
 | Employees | 9 | 7 | 2 |
 | Assets | 11 | 11 | 0 |
-| Tickets | 13 | 11 | 2 |
+| Tickets | 10 | 9 | 1 |
 | Tools | 7 | 7 | 0 |
 | M365 | 5 | 4 | 1 |
 | Lifecycle | 5 | 5 | 0 |
 | Dashboard | 4 | 3 | 1 |
 | Audit | 5 | 4 | 1 |
-| **Total** | **80** | **73** | **7** |
+| **Total** | **77** | **71** | **6** |
 
-> Test count: **161 passing, 0 skipped** across 14 server suites — 9 integration
-> + 5 unit (RBAC matrix, SLA, ticket status machine, warranty window, renewal
+> Test count: **151 passing, 0 skipped** across 13 server suites — 9 integration
+> + 4 unit (RBAC matrix, ticket status machine, warranty window, renewal
 > reminders). Catalog cases often map to several assertions / `describe.each` rows.
 >
 > **Running the suite:** `npm run test:int` (spins up a disposable Postgres via
@@ -238,7 +238,7 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 > primitives (see "Client tests" below); most page-level UI is still uncovered.
 >
 > Remaining planned cases all require **building the underlying feature first**:
-> the SLA-breach + critical-ticket alert jobs (FR-TKT-05/06), the M365 risk-score
+> the critical-ticket alert job (FR-TKT-05), the M365 risk-score
 > formula (FR-M365-03 — "needs an owner"), KPI drill-down endpoints (FR-DASH-02),
 > and the redaction of secrets in audit before/after (FR-AUDIT-01), plus a few
 > auth edge cases (invite/reset flows, token-family revocation).

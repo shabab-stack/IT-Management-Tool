@@ -1,8 +1,7 @@
 /**
  * Support ticket integration tests.
  * Traceability: FR-TKT-01 (any user creates), FR-TKT-03 (status flow),
- * FR-TKT-04 (internal vs public messages), FR-TKT-06 (SLA deadline),
- * FR-AUTH-03 (RBAC).
+ * FR-TKT-04 (internal vs public messages), FR-AUTH-03 (RBAC).
  */
 import { jest } from '@jest/globals';
 import request from 'supertest';
@@ -36,28 +35,12 @@ async function createTicket(token, body = {}) {
   return res;
 }
 
-describe('Ticket creation (FR-TKT-01, FR-TKT-06)', () => {
+describe('Ticket creation (FR-TKT-01)', () => {
   it('any authenticated user — including READ_ONLY — can create a ticket', async () => {
     const ro = await createUser({ role: 'READ_ONLY' });
     const res = await createTicket(tokenFor(ro), { title: 'Need access' });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('OPEN');
-  });
-
-  it('sets the SLA deadline from priority (CRITICAL = 4h)', async () => {
-    const res = await createTicket(adminToken, { priority: 'CRITICAL' });
-    expect(res.status).toBe(200);
-    const deadlineMs = new Date(res.body.sla_deadline).getTime();
-    const expected = Date.now() + 4 * 60 * 60 * 1000;
-    // within 1 minute of the expected 4-hour window
-    expect(Math.abs(deadlineMs - expected)).toBeLessThan(60 * 1000);
-  });
-
-  it('defaults to a 24h SLA for MEDIUM priority', async () => {
-    const res = await createTicket(adminToken, { priority: 'MEDIUM' });
-    const hours = (new Date(res.body.sla_deadline).getTime() - Date.now()) / 3.6e6;
-    expect(hours).toBeGreaterThan(23.9);
-    expect(hours).toBeLessThan(24.1);
   });
 });
 

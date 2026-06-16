@@ -1,8 +1,6 @@
 import bcrypt from 'bcrypt';
 import { pool } from '../../config/db.js';
 
-const SLA_HOURS = { LOW: 72, MEDIUM: 24, HIGH: 8, CRITICAL: 4 };
-
 /** Resolve the employee record that belongs to the logged-in user (matched by email). */
 async function findEmployee(user) {
   const { rows } = await pool.query(
@@ -69,7 +67,7 @@ export async function getPortal(user) {
     ),
     pool.query(
       `SELECT t.id, t.title, t.description, t.priority, t.category, t.status,
-              t.sla_deadline, t.resolved_at, t.created_at, t.asset_id,
+              t.resolved_at, t.created_at, t.asset_id,
               COALESCE((
                 SELECT count(*) FROM ticket_messages m
                  WHERE m.ticket_id = t.id AND m.is_internal = FALSE
@@ -228,11 +226,10 @@ export async function replyToTicket(user, ticketId, body) {
 /** Internal helper to create a ticket on behalf of the employee. */
 async function newTicket(employee, { title, description, priority = 'MEDIUM', category, asset_id = null }) {
   if (!title || !title.trim()) { const e = new Error('A title is required.'); e.status = 400; throw e; }
-  const slaDeadline = new Date(Date.now() + (SLA_HOURS[priority] ?? 24) * 60 * 60 * 1000);
   const { rows } = await pool.query(
-    `INSERT INTO tickets (title, description, priority, category, reporter_id, asset_id, sla_deadline)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [title.trim(), description ?? null, priority, category ?? null, employee.id, asset_id, slaDeadline]
+    `INSERT INTO tickets (title, description, priority, category, reporter_id, asset_id)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [title.trim(), description ?? null, priority, category ?? null, employee.id, asset_id]
   );
   return rows[0];
 }
