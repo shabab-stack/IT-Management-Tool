@@ -172,19 +172,25 @@ export default function EmployeesPage() {
   }
 
   // Inline status change from the table (without opening the edit modal).
+  // Setting OFFBOARDED performs the full offboard (archive + return devices),
+  // so the person moves to the Offboarded view — matching the Delete action.
   async function handleStatusChange(emp, status) {
     if (status === emp.status) return;
+    const offboarding = status === 'OFFBOARDED';
     const ok = await confirm({
-      title: 'Change status',
-      message: status === 'OFFBOARDED'
-        ? `Set ${emp.full_name} to OFFBOARDED?`
+      title: offboarding ? 'Offboard employee' : 'Change status',
+      message: offboarding
+        ? `Offboard ${emp.full_name}? This archives them and returns any assigned devices to the available pool.`
         : `Change ${emp.full_name}'s status to ${status}?`,
-      confirmLabel: `Set ${status}`,
-      danger: status === 'OFFBOARDED',
+      confirmLabel: offboarding ? 'Offboard' : `Set ${status}`,
+      danger: offboarding,
     });
     if (!ok) return;
-    try { await api.update(emp.id, { status }); reload(); reloadOffboarded(); }
-    catch (e) { alert(e.message); }
+    try {
+      if (offboarding) await api.remove(emp.id);          // soft-delete + release devices → Offboarded view
+      else             await api.update(emp.id, { status });
+      reload(); reloadOffboarded();
+    } catch (e) { alert(e.message); }
   }
 
   return (
