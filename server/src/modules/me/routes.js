@@ -17,6 +17,8 @@ router.post('/tickets/:id/messages', authorize('read'), ctrl.replyTicket);
 
 router.get  ('/requests',                       authorize('read'), ctrl.myRequests);
 router.post ('/requests',                       authorize('read'), ctrl.requestItem);
+router.get  ('/requests/:id/messages',          authorize('read'), ctrl.requestThread);
+router.post ('/requests/:id/messages',          authorize('read'), ctrl.replyRequest);
 router.get  ('/pending-approvals',              authorize('read'), ctrl.pendingApprovals);
 router.patch('/equipment-requests/:id/decide',  authorize('read'), ctrl.managerDecide);
 router.post('/assets/:id/report', authorize('read'), ctrl.reportDevice);

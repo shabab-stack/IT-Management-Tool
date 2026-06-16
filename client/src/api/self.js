@@ -7,6 +7,8 @@ export const createTicket    = (data)      => api.post('/me/tickets', data);
 export const getTicketThread = (id)        => api.get(`/me/tickets/${id}/thread`);
 export const replyTicket     = (id, body)  => api.post(`/me/tickets/${id}/messages`, { body });
 export const getMyRequests       = ()           => api.get('/me/requests');
+export const getRequestThread    = (id)         => api.get(`/me/requests/${id}/messages`);
+export const replyRequest        = (id, body)   => api.post(`/me/requests/${id}/messages`, { body });
 export const getPendingApprovals = ()           => api.get('/me/pending-approvals');
 export const managerDecide       = (id, data)   => api.patch(`/me/equipment-requests/${id}/decide`, data);
 export const requestItem     = (data)       => api.post('/me/requests', data);

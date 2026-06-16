@@ -211,6 +211,24 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 
 ---
 
+## Equipment Requests  → FR-EMP / lifecycle
+
+Implemented in `server/src/modules/equipment-requests/__tests__/equipment-requests.integration.test.js`.
+
+| ID | FR | Title | Type | Status |
+|----|----|-------|------|--------|
+| TC-EQR-01 | — | IT posts a message on a request and reads the thread (`author_kind=IT`) | Integration | ✅ |
+| TC-EQR-02 | — | Empty message rejected (400); messages on a missing request → 404 | Integration | ✅ |
+| TC-EQR-03 | FR-AUTH-03 | Posting blocked for AUDITOR/READ_ONLY (needs write); unauthenticated 401 | Integration | ✅ |
+
+> **Conversation thread:** employees and IT can message each other on a request.
+> Admin view (Equipment Requests detail modal) and employee view (My Requests →
+> Messages) share the `MessageThread` component (live-polls every 10s). Employee
+> replies go through `/me/requests/:id/messages` with an ownership check; the
+> thread is stored in `equipment_request_messages` (migration 014).
+
+---
+
 ## Coverage summary
 
 | Module | Cases | Automated | Planned |
@@ -224,9 +242,10 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 | Lifecycle | 5 | 5 | 0 |
 | Dashboard | 4 | 3 | 1 |
 | Audit | 5 | 4 | 1 |
-| **Total** | **77** | **71** | **6** |
+| Equipment Requests | 3 | 3 | 0 |
+| **Total** | **80** | **74** | **6** |
 
-> Test count: **151 passing, 0 skipped** across 13 server suites — 9 integration
+> Test count: **156 passing, 0 skipped** across 14 server suites — 10 integration
 > + 4 unit (RBAC matrix, ticket status machine, warranty window, renewal
 > reminders). Catalog cases often map to several assertions / `describe.each` rows.
 >

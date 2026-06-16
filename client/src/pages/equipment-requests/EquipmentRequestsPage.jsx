@@ -4,6 +4,7 @@ import * as api from '../../api/equipmentRequests.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
+import MessageThread from '../../components/common/MessageThread.jsx';
 
 const STATUS_COLORS = {
   PENDING:  { background: '#fef3c7', color: '#92400e' },
@@ -156,6 +157,12 @@ export default function EquipmentRequestsPage() {
                   {modal.req.manager_decided_at && <DetailRow label="Decided at" value={new Date(modal.req.manager_decided_at).toLocaleString()} />}
                 </>
               )}
+            </div>
+            <div style={{ borderTop: '1px solid var(--border)', marginTop: 8, paddingTop: 10 }}>
+              <MessageThread
+                fetchMessages={() => api.messages(modal.req.id)}
+                onSend={(body) => api.addMessage(modal.req.id, body)}
+              />
             </div>
           </div>
           <div className="modal-footer">

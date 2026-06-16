@@ -268,6 +268,28 @@ export async function getMyRequests(user) {
   return rows;
 }
 
+// Confirm a request belongs to the logged-in employee (404 otherwise).
+async function ownedRequest(user, requestId) {
+  const employee = requireEmployee(await findEmployee(user));
+  const { rows: [req] } = await pool.query('SELECT employee_id FROM equipment_requests WHERE id=$1', [requestId]);
+  if (!req || req.employee_id !== employee.id) { const e = new Error('Request not found'); e.status = 404; throw e; }
+  return req;
+}
+
+/** Employee reads the conversation on one of their own requests. */
+export async function getRequestThread(user, requestId) {
+  await ownedRequest(user, requestId);
+  const eq = await import('../equipment-requests/service.js');
+  return { messages: await eq.listMessages(requestId) };
+}
+
+/** Employee posts a message on one of their own requests. */
+export async function replyToRequest(user, requestId, body) {
+  await ownedRequest(user, requestId);
+  const eq = await import('../equipment-requests/service.js');
+  return eq.addMessage(requestId, body, user);
+}
+
 export async function getBadgeCounts(user) {
   const employee = await findEmployee(user);
   if (!employee) return { tickets: 0, requests: 0 };

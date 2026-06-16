@@ -15,6 +15,8 @@ export const ticketThread   = wrap(({ user, params }) => service.getTicketThread
 export const replyTicket    = wrap(({ user, params, body }) => service.replyToTicket(user, params.id, body.body));
 export const requestItem    = wrap(({ user, body }) => service.requestItem(user, body));
 export const myRequests        = wrap(({ user }) => service.getMyRequests(user));
+export const requestThread     = wrap(({ user, params }) => service.getRequestThread(user, params.id));
+export const replyRequest      = wrap(({ user, params, body }) => service.replyToRequest(user, params.id, body.body));
 export const pendingApprovals  = wrap(({ user }) => service.getPendingApprovals(user));
 export const managerDecide     = wrap(({ user, params, body }) => service.managerDecide(user, params.id, body));
 export const reportDevice   = wrap(({ user, params, body }) => service.reportDevice(user, params.id, body));

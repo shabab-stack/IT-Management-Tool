@@ -2,6 +2,7 @@ import { useState } from 'react';
 import * as self from '../../api/self.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import Modal from '../../components/common/Modal.jsx';
+import MessageThread from '../../components/common/MessageThread.jsx';
 import { Empty, fmtDate } from './shared.jsx';
 
 const ITEM_TYPES = ['Laptop', 'Monitor', 'Phone', 'Keyboard', 'Mouse', 'Headset', 'Dock / Hub', 'Webcam', 'Chair / Desk', 'Other'];
@@ -20,6 +21,7 @@ export default function MyRequestsPage() {
   const requests = data ?? [];
 
   const [modal, setModal]     = useState(false);
+  const [thread, setThread]   = useState(null);   // request whose conversation is open
   const [form, setForm]       = useState(EMPTY_FORM);
   const [saving, setSaving]   = useState(false);
   const [formError, setFormError] = useState('');
@@ -59,11 +61,11 @@ export default function MyRequestsPage() {
         {!loading && requests.length > 0 && (
           <table>
             <thead>
-              <tr>{['Item', 'Qty', 'Urgency', 'Status', 'Submitted', 'Note from IT'].map(h => <th key={h}>{h}</th>)}</tr>
+              <tr>{['Item', 'Qty', 'Urgency', 'Status', 'Submitted', 'Note from IT', ''].map((h, i) => <th key={i}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {requests.map(r => (
-                <tr key={r.id}>
+                <tr key={r.id} onClick={() => setThread(r)} style={{ cursor: 'pointer' }}>
                   <td>
                     <span style={{ fontWeight: 600, fontSize: 12 }}>{r.item_type}</span>
                     {r.details && <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2 }}>{r.details}</div>}
@@ -82,6 +84,9 @@ export default function MyRequestsPage() {
                   </td>
                   <td style={{ fontSize: 12, color: 'var(--text2)', fontStyle: r.review_note ? 'normal' : 'italic' }}>
                     {r.review_note ?? (r.status === 'PENDING' ? 'Awaiting review' : '—')}
+                  </td>
+                  <td style={{ textAlign: 'right', color: 'var(--primary)', fontWeight: 600, fontSize: 11, whiteSpace: 'nowrap' }}>
+                    <i className="ti ti-messages" /> Messages
                   </td>
                 </tr>
               ))}
@@ -135,6 +140,25 @@ export default function MyRequestsPage() {
             <button className="btn btn-primary" onClick={submit} disabled={saving}>
               {saving ? 'Submitting…' : 'Submit Request'}
             </button>
+          </div>
+        </Modal>
+      )}
+
+      {thread && (
+        <Modal title={`${thread.item_type} — Conversation`} onClose={() => setThread(null)}>
+          <div className="modal-body">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+              <span className="badge" style={{ fontSize: 10, ...STATUS_STYLE[thread.status] }}>{thread.status}</span>
+              {thread.review_note && <span style={{ fontSize: 12, color: 'var(--text2)' }}>IT note: {thread.review_note}</span>}
+            </div>
+            <MessageThread
+              mine="EMPLOYEE"
+              fetchMessages={() => self.getRequestThread(thread.id).then(r => r.messages)}
+              onSend={(body) => self.replyRequest(thread.id, body)}
+            />
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={() => setThread(null)}>Close</button>
           </div>
         </Modal>
       )}
