@@ -4,9 +4,10 @@ import Modal from './Modal.jsx';
 const ConfirmContext = createContext(null);
 
 /**
- * App-wide confirmation dialog. Usage:
+ * App-wide dialog. Two modes:
  *   const confirm = useConfirm();
- *   if (!(await confirm({ title, message, confirmLabel, danger }))) return;
+ *   if (!(await confirm({ title, message, confirmLabel, danger }))) return;   // confirm
+ *   await confirm({ alert: true, title, message });                          // notice (OK only)
  */
 export function ConfirmProvider({ children }) {
   const [state, setState] = useState(null);
@@ -14,11 +15,14 @@ export function ConfirmProvider({ children }) {
 
   const confirm = useCallback((opts = {}) => new Promise((resolve) => {
     resolver.current = resolve;
+    const alert = opts.alert ?? false;
     setState({
-      title:        opts.title        ?? 'Are you sure?',
+      title:        opts.title        ?? (alert ? 'Heads up' : 'Are you sure?'),
       message:      opts.message      ?? '',
-      confirmLabel: opts.confirmLabel ?? 'Confirm',
+      confirmLabel: opts.confirmLabel ?? (alert ? 'Got it' : 'Confirm'),
       danger:       opts.danger       ?? false,
+      alert,
+      icon:         opts.icon         ?? 'ti-alert-triangle',
     });
   }), []);
 
@@ -28,13 +32,13 @@ export function ConfirmProvider({ children }) {
     <ConfirmContext.Provider value={confirm}>
       {children}
       {state && (
-        <Modal title={state.title} onClose={() => done(false)} icon={<i className="ti ti-alert-triangle" />}>
+        <Modal title={state.title} onClose={() => done(false)} icon={<i className={`ti ${state.icon}`} />}>
           <div className="modal-body">
             <p style={{ fontSize: 13, color: 'var(--text1)', lineHeight: 1.6, margin: 0 }}>{state.message}</p>
           </div>
           <div className="modal-footer">
-            <button className="btn btn-ghost" onClick={() => done(false)} autoFocus>Cancel</button>
-            <button className={`btn ${state.danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => done(true)}>
+            {!state.alert && <button className="btn btn-ghost" onClick={() => done(false)} autoFocus>Cancel</button>}
+            <button className={`btn ${state.danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => done(true)} autoFocus={state.alert}>
               {state.confirmLabel}
             </button>
           </div>
