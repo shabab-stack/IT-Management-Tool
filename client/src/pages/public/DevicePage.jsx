@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 const API = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -23,6 +23,26 @@ export default function DevicePage() {
   const [device, setDevice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]   = useState('');
+
+  // This is a standalone public page, but the app shell sets body/#root to a flexbox
+  // (for the sidebar layout) with overflow hidden — which would squeeze this page into
+  // a narrow left column. Neutralise that here so the page fills the viewport and scrolls.
+  useLayoutEffect(() => {
+    const root = document.getElementById('root');
+    const prev = {
+      bodyDisplay: document.body.style.display,
+      bodyOverflow: document.body.style.overflow,
+      rootDisplay: root?.style.display,
+    };
+    document.body.style.display = 'block';
+    document.body.style.overflow = 'auto';
+    if (root) root.style.display = 'block';
+    return () => {
+      document.body.style.display = prev.bodyDisplay;
+      document.body.style.overflow = prev.bodyOverflow;
+      if (root) root.style.display = prev.rootDisplay ?? '';
+    };
+  }, []);
 
   useEffect(() => {
     fetch(`${API}/api/public/asset/${id}`)
@@ -149,13 +169,15 @@ function Row({ label, value, mono, warn }) {
 
 /* ── Styles ─────────────────────────────────────────────── */
 const page = {
+  width: '100%',
   minHeight: '100vh',
-  background: 'linear-gradient(135deg, #581b4e22 0%, #f4f4f7 60%)',
+  background: 'linear-gradient(160deg, #efe2ec 0%, #f5f5f8 55%)',
   display: 'flex',
   alignItems: 'flex-start',
   justifyContent: 'center',
-  padding: '32px 16px 64px',
+  padding: '40px 16px 64px',
   fontFamily: "'DM Sans', 'Segoe UI', sans-serif",
+  boxSizing: 'border-box',
 };
 
 const card = {
