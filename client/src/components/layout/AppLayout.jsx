@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
+import { useConfirm } from '../common/ConfirmProvider.jsx';
 import * as self from '../../api/self.js';
 import * as dashboardApi from '../../api/dashboard.js';
 import murzilliLogo from '../../assets/murzilli-logo.svg';
@@ -154,6 +155,7 @@ const PANEL_META = {
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -268,7 +270,17 @@ export default function AppLayout() {
           {!isEmployee && (
             <button
               className="view-switch-btn"
-              onClick={() => navigate(inPortal ? '/dashboard' : '/my')}
+              onClick={async () => {
+                const toPortal = !inPortal;
+                const ok = await confirm({
+                  title: toPortal ? 'Switch to My Workspace?' : 'Back to Admin Console?',
+                  message: toPortal
+                    ? 'You’ll leave the IT admin console and open your personal employee workspace (your devices, tools, tickets and requests).'
+                    : 'You’ll leave your personal workspace and return to the IT admin console.',
+                  confirmLabel: toPortal ? 'Switch to My Workspace' : 'Back to Admin Console',
+                });
+                if (ok) navigate(toPortal ? '/my' : '/dashboard');
+              }}
               title={inPortal ? 'Return to the IT admin console' : 'Open your personal employee workspace'}
             >
               <i className={`ti ${inPortal ? 'ti-arrow-back-up' : 'ti-user'}`} />
