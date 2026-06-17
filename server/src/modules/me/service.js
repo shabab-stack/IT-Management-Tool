@@ -95,7 +95,7 @@ export async function getNotifications(user) {
   const employee = await findEmployee(user);
   if (!employee) return { count: 0, items: [] };
 
-  const [replies, warranties, forwardedRequests] = await Promise.all([
+  const [replies, warranties, forwardedRequests, decidedRequests] = await Promise.all([
     pool.query(
       `SELECT t.id AS ticket_id, t.title, count(m.*) AS n, max(m.created_at) AS last_at
          FROM tickets t
@@ -124,12 +124,27 @@ export async function getNotifications(user) {
         ORDER BY er.forwarded_at DESC`,
       [employee.id]
     ),
+    pool.query(
+      `SELECT id, item_type, status, reviewed_at
+         FROM equipment_requests
+        WHERE employee_id = $1
+          AND status IN ('APPROVED', 'REJECTED')
+          AND reviewed_at IS NOT NULL
+          AND reviewed_at >= (NOW() - INTERVAL '14 days')
+        ORDER BY reviewed_at DESC`,
+      [employee.id]
+    ),
   ]);
 
   const items = [
     ...forwardedRequests.rows.map(r => ({
       type: 'approval_request', request_id: r.id,
       text: `${r.requester_name} needs your approval for: ${r.item_type}`, at: r.forwarded_at,
+    })),
+    ...decidedRequests.rows.map(r => ({
+      type: 'request_decision', request_id: r.id,
+      text: `Your request for ${r.item_type} was ${r.status === 'APPROVED' ? 'approved' : 'declined'}`,
+      at: r.reviewed_at,
     })),
     ...replies.rows.map(r => ({
       type: 'ticket_reply', ticket_id: r.ticket_id,

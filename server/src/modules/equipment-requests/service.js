@@ -53,18 +53,31 @@ export async function review(id, { status, review_note }, reviewerId) {
     const e = new Error('status must be APPROVED or REJECTED'); e.status = 400; throw e;
   }
   const { rows } = await pool.query(
-    `UPDATE equipment_requests
+    `UPDATE equipment_requests er
         SET status      = $1,
             reviewed_by = $2,
             review_note = $3,
             reviewed_at = NOW(),
             updated_at  = NOW()
-      WHERE id = $4
-  RETURNING *`,
+       FROM employees e
+      WHERE er.id = $4 AND e.id = er.employee_id
+  RETURNING er.*, e.full_name AS employee_name, e.email AS employee_email`,
     [status, reviewerId, review_note ?? null, id]
   );
   if (!rows[0]) { const e = new Error('Request not found'); e.status = 404; throw e; }
-  return rows[0];
+
+  // Let the requester know their request was decided (email + in-portal bell notification).
+  const req = rows[0];
+  if (req.employee_email) {
+    const { sendMail, requestDecisionEmail } = await import('../../services/email.js');
+    const portalUrl = process.env.CLIENT_URL ?? 'http://localhost:5173';
+    await sendMail({
+      to: req.employee_email,
+      subject: `Your equipment request was ${status === 'APPROVED' ? 'approved' : 'declined'}`,
+      html: requestDecisionEmail({ employee: { full_name: req.employee_name }, request: req, portalUrl }),
+    }).catch(err => console.error('Equipment-request decision email failed:', err.message));
+  }
+  return req;
 }
 
 export async function forward(requestId, managerEmployeeId) {

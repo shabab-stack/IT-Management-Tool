@@ -72,3 +72,35 @@ describe('Equipment request conversation', () => {
     expect((await request(app).get(`/api/equipment-requests/${id}/messages`)).status).toBe(401);
   });
 });
+
+describe('Equipment request decision notifies the requester', () => {
+  it('review sets the status, returns the requester email, and surfaces a bell notification', async () => {
+    const email = `req-${Math.random().toString(36).slice(2)}@corp.test`;
+    const { rows: [emp] } = await pool.query(
+      `INSERT INTO employees (full_name, email) VALUES ('Req Person', $1) RETURNING id`, [email]
+    );
+    const { rows: [req] } = await pool.query(
+      `INSERT INTO equipment_requests (employee_id, item_type, quantity, urgency) VALUES ($1,'Monitor',1,'MEDIUM') RETURNING id`, [emp.id]
+    );
+    // The requester's portal login (matched to the employee by email) so /me resolves them.
+    const empUser = await createUser({ email, role: 'READ_ONLY', is_active: true });
+
+    const res = await request(app).patch(`/api/equipment-requests/${req.id}`)
+      .set(...bearer(adminToken)).send({ status: 'APPROVED', review_note: 'Go ahead' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'APPROVED', employee_email: email });
+
+    const notif = await request(app).get('/api/me/notifications').set(...bearer(tokenFor(empUser)));
+    expect(notif.status).toBe(200);
+    const decision = notif.body.items.find(i => i.type === 'request_decision');
+    expect(decision).toBeTruthy();
+    expect(decision.text).toMatch(/approved/i);
+  });
+
+  it('rejects an invalid status', async () => {
+    const id = await createRequest();
+    const res = await request(app).patch(`/api/equipment-requests/${id}`)
+      .set(...bearer(adminToken)).send({ status: 'MAYBE' });
+    expect(res.status).toBe(400);
+  });
+});

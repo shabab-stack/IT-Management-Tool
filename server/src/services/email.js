@@ -144,6 +144,26 @@ const STAFF_ROLE_BLURB = {
   IT_MANAGER: 'manager access — all day-to-day operations: assets, people, lifecycle, tickets and reviews',
 };
 
+// Sent to the requesting employee when IT approves or rejects their equipment request.
+export function requestDecisionEmail({ employee, request, portalUrl }) {
+  const approved = request.status === 'APPROVED';
+  const qty = request.quantity > 1 ? `${request.quantity} × ` : '';
+  const verdict = approved
+    ? '<span style="color:#15803d;font-weight:700">approved ✓</span>'
+    : '<span style="color:#b91c1c;font-weight:700">not approved</span>';
+  const note = request.review_note
+    ? `<div style="background:#f8f4f8;border-left:4px solid #581b4e;border-radius:6px;padding:14px 18px;margin:16px 0;font-size:13px;white-space:pre-wrap"><strong>Note from IT:</strong><br>${String(request.review_note).replace(/</g, '&lt;')}</div>`
+    : '';
+  return shell('Update on your equipment request', `
+    <p>Hi <strong>${employee.full_name}</strong>,</p>
+    <p>Your equipment request for <strong>${qty}${request.item_type}</strong> has been ${verdict}.</p>
+    ${note}
+    <p>${approved
+        ? 'IT will be in touch about next steps and delivery.'
+        : 'If you have questions or think this needs another look, reply from your workspace and IT will follow up.'}</p>
+    <p><a href="${portalUrl}/my/requests" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:700">View my requests</a></p>`);
+}
+
 // Sent when an existing, already-active account is granted an IT staff role.
 // No password setup is needed (they already sign in), so this is purely a heads-up.
 export function staffRoleEmail({ user, role, portalUrl }) {

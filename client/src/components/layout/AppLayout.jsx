@@ -58,13 +58,22 @@ function NotificationBell() {
           <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 12, fontWeight: 700 }}>Notifications</div>
           {data.items.length === 0
             ? <div style={{ padding: '18px 14px', fontSize: 12, color: 'var(--text2)', textAlign: 'center' }}>You’re all caught up.</div>
-            : data.items.map((n, i) => (
-                <button key={i} onClick={() => { setOpen(false); navigate('/my'); }}
-                  style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: n.type === 'approval_request' ? '#faf5ff' : 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
-                  <i className={`ti ${n.type === 'ticket_reply' ? 'ti-message-dots' : n.type === 'approval_request' ? 'ti-shield-check' : 'ti-shield-exclamation'}`} style={{ color: n.type === 'approval_request' ? '#7c3aed' : 'var(--primary)', fontSize: 15, marginTop: 1 }} />
-                  <span style={{ fontSize: 12, color: 'var(--text1)', lineHeight: 1.4 }}>{n.text}</span>
-                </button>
-              ))}
+            : data.items.map((n, i) => {
+                const dest = n.type === 'ticket_reply' ? '/my/tickets'
+                  : n.type === 'request_decision' ? '/my/requests'
+                  : '/my';
+                const icon = n.type === 'ticket_reply' ? 'ti-message-dots'
+                  : n.type === 'approval_request' ? 'ti-shield-check'
+                  : n.type === 'request_decision' ? 'ti-package-import'
+                  : 'ti-shield-exclamation';
+                return (
+                  <button key={i} onClick={() => { setOpen(false); navigate(dest); }}
+                    style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: n.type === 'approval_request' ? '#faf5ff' : 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
+                    <i className={`ti ${icon}`} style={{ color: n.type === 'approval_request' ? '#7c3aed' : 'var(--primary)', fontSize: 15, marginTop: 1 }} />
+                    <span style={{ fontSize: 12, color: 'var(--text1)', lineHeight: 1.4 }}>{n.text}</span>
+                  </button>
+                );
+              })}
         </div>
       )}
     </div>
