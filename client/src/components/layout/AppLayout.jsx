@@ -330,7 +330,10 @@ export default function AppLayout() {
             <div className="topbar-sub">{meta.sub}</div>
           </div>
           <div className="topbar-right">
-            <NotificationBell />
+            {/* Notifications are personal (your devices, tickets, requests), so the bell
+                only belongs in the employee/workspace view. In the admin console it's
+                hidden — switch to My Workspace to see personal alerts. */}
+            {showEmployeeNav && <NotificationBell />}
           </div>
         </div>
         <div className="content">
