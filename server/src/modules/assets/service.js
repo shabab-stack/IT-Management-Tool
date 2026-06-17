@@ -138,6 +138,36 @@ export async function restore(id, actorId) {
   return rows[0];
 }
 
+// Send an asset for repair. It comes out of service: released from its holder
+// (the active assignment is closed) and parked in REPAIR until it returns.
+export async function repair(id, actorId) {
+  const before = await getById(id);
+  if (before.status === 'RETIRED') {
+    const e = new Error('Cannot send a retired asset for repair. Restore it first.'); e.status = 400; throw e;
+  }
+  if (before.assigned_to) {
+    await pool.query(`UPDATE asset_assignments SET unassigned_at=NOW() WHERE asset_id=$1 AND unassigned_at IS NULL`, [id]);
+  }
+  const { rows } = await pool.query(
+    `UPDATE assets SET status='REPAIR', assigned_to=NULL, updated_at=NOW() WHERE id=$1 RETURNING *`,
+    [id]
+  );
+  return rows[0];
+}
+
+// Bring a repaired asset back into the available pool.
+export async function returnFromRepair(id, actorId) {
+  const before = await getById(id);
+  if (before.status !== 'REPAIR') {
+    const e = new Error('Asset is not in repair.'); e.status = 400; throw e;
+  }
+  const { rows } = await pool.query(
+    `UPDATE assets SET status='AVAILABLE', updated_at=NOW() WHERE id=$1 RETURNING *`,
+    [id]
+  );
+  return rows[0];
+}
+
 export async function bulkImport(rows) {
   const results = [];
   for (const row of rows) {

@@ -164,6 +164,38 @@ describe('Asset lifecycle (FR-ASSET-03/06)', () => {
   });
 });
 
+describe('Asset repair', () => {
+  it('sends an assigned asset to repair (releases the holder, closes the assignment) and back', async () => {
+    const asset = await createAsset();
+    const emp = await createEmployee();
+    await request(app).patch(`/api/assets/${asset.id}/assign`).set(...bearer(adminToken)).send({ employeeId: emp.id });
+
+    const toRepair = await request(app).patch(`/api/assets/${asset.id}/repair`).set(...bearer(adminToken));
+    expect(toRepair.status).toBe(200);
+    expect(toRepair.body.status).toBe('REPAIR');
+    expect(toRepair.body.assigned_to).toBeNull();
+    const { rows: open } = await pool.query(`SELECT * FROM asset_assignments WHERE asset_id=$1 AND unassigned_at IS NULL`, [asset.id]);
+    expect(open).toHaveLength(0); // assignment was closed
+
+    const back = await request(app).patch(`/api/assets/${asset.id}/repair/return`).set(...bearer(adminToken));
+    expect(back.status).toBe(200);
+    expect(back.body.status).toBe('AVAILABLE');
+  });
+
+  it('cannot send a retired asset for repair', async () => {
+    const asset = await createAsset();
+    await request(app).patch(`/api/assets/${asset.id}/retire`).set(...bearer(adminToken));
+    const res = await request(app).patch(`/api/assets/${asset.id}/repair`).set(...bearer(adminToken));
+    expect(res.status).toBe(400);
+  });
+
+  it('returning an asset that is not in repair is rejected', async () => {
+    const asset = await createAsset();
+    const res = await request(app).patch(`/api/assets/${asset.id}/repair/return`).set(...bearer(adminToken));
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('Asset custody history', () => {
   it('returns every assignment newest-first with the current holder open', async () => {
     const asset = await createAsset();

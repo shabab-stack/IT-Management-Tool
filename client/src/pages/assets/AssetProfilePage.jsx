@@ -107,6 +107,26 @@ export default function AssetProfilePage() {
     catch (e) { alert(e.message); }
   }
 
+  async function handleRepair() {
+    const ok = await confirm({
+      title: 'Send for repair',
+      message: asset.assigned_to
+        ? `Send "${asset.name}" for repair? It will be released from its current holder and marked out of service until it returns.`
+        : `Send "${asset.name}" for repair? It will be marked out of service until it returns.`,
+      confirmLabel: 'Send for repair',
+    });
+    if (!ok) return;
+    try { const updated = await api.repair(id); setAsset(updated); reloadHistory(); }
+    catch (e) { alert(e.message); }
+  }
+
+  async function handleReturnFromRepair() {
+    const ok = await confirm({ title: 'Return from repair', message: `Mark "${asset.name}" repaired and return it to the available pool?`, confirmLabel: 'Return to pool' });
+    if (!ok) return;
+    try { const updated = await api.returnFromRepair(id); setAsset(updated); }
+    catch (e) { alert(e.message); }
+  }
+
   if (loading) return <div style={{ padding: 32, color: 'var(--text2)' }}>Loading…</div>;
   if (err)     return <div style={{ padding: 32, color: '#b91c1c' }}>{err}</div>;
   if (!asset)  return null;
@@ -115,6 +135,7 @@ export default function AssetProfilePage() {
   const wDays     = daysUntil(asset.warranty_expires_at);
   const warnColor = wDays !== null && wDays < 0 ? '#991b1b' : wDays !== null && wDays <= 30 ? '#92400e' : wDays !== null && wDays <= 90 ? '#854d0e' : 'var(--text1)';
   const isRetired = asset.status === 'RETIRED';
+  const isRepair  = asset.status === 'REPAIR';
   // Only offer employees who don't already hold an active device.
   const employeesWithDevice = new Set(
     allAssets.filter(a => a.assigned_to && a.status !== 'RETIRED').map(a => a.assigned_to)
@@ -137,11 +158,23 @@ export default function AssetProfilePage() {
             <button className="btn btn-ghost" onClick={handleRestore}>
               <i className="ti ti-arrow-back-up" /> Restore
             </button>
+          ) : isRepair ? (
+            <>
+              <button className="btn btn-ghost" onClick={handleReturnFromRepair}>
+                <i className="ti ti-arrow-back-up" /> Return from Repair
+              </button>
+              <button className="btn btn-ghost" style={{ color: '#b91c1c' }} onClick={openRetire}>
+                <i className="ti ti-archive" /> Retire
+              </button>
+            </>
           ) : (
             <>
               <button className="btn btn-ghost" onClick={openAssign}>
                 <i className={`ti ${asset.assigned_to ? 'ti-arrows-exchange' : 'ti-user-plus'}`} />
                 {asset.assigned_to ? 'Reassign' : 'Assign'}
+              </button>
+              <button className="btn btn-ghost" onClick={handleRepair}>
+                <i className="ti ti-tools" /> Send for Repair
               </button>
               <button className="btn btn-ghost" style={{ color: '#b91c1c' }} onClick={openRetire}>
                 <i className="ti ti-archive" /> Retire

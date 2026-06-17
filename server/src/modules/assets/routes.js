@@ -17,5 +17,7 @@ router.patch('/:id/assign', authorize('write'), ctrl.assign);
 router.patch('/:id/unassign', authorize('write'), ctrl.unassign);
 router.patch('/:id/retire', authorize('write'), ctrl.retire);               // FR-ASSET-01
 router.patch('/:id/restore', authorize('write'), ctrl.restore);            // bring a retired asset back
+router.patch('/:id/repair', authorize('write'), ctrl.repair);              // send for repair (out of service)
+router.patch('/:id/repair/return', authorize('write'), ctrl.returnFromRepair); // back from repair → available
 
 export default router;

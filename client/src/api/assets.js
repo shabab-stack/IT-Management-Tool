@@ -10,4 +10,6 @@ export const assign         = (id, empId)  => api.patch(`/assets/${id}/assign`, 
 export const unassign       = (id)         => api.patch(`/assets/${id}/unassign`);
 export const retire         = (id)         => api.patch(`/assets/${id}/retire`);
 export const restore        = (id)         => api.patch(`/assets/${id}/restore`);
+export const repair         = (id)         => api.patch(`/assets/${id}/repair`);
+export const returnFromRepair = (id)       => api.patch(`/assets/${id}/repair/return`);
 export const bulkImport     = (rows)       => api.post('/assets/import', { rows });
