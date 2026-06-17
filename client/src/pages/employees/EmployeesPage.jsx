@@ -16,10 +16,10 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const DEPARTMENTS = ['Engineering', 'Design', 'Product', 'Marketing', 'Sales', 'Operations', 'Finance', 'IT', 'HR', 'Legal'];
 const LOCATIONS   = ['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'];
 const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Engineering', job_title: '', start_date: '', work_location: '', tool_ids: [] };
-// Offboarding is a Lifecycle action only (it records lifecycle events + releases devices),
-// so the inline status dropdown here only flips between Active and Inactive.
+// Activation and offboarding are Lifecycle actions (they record lifecycle events):
+// onboarding sets a new hire ACTIVE, offboarding archives them. From this list the
+// only manual status change is deactivating an active employee.
 const STATUS_OPTIONS = [
-  { value: 'ACTIVE',     icon: 'ti-circle-check' },
   { value: 'INACTIVE',   icon: 'ti-circle-pause' },
 ];
 
@@ -317,17 +317,18 @@ export default function EmployeesPage() {
                   })()}
                 </td>
                 <td onClick={e => e.stopPropagation()}>
-                  {showOffboarded
-                    ? <Badge value={emp.status} />
-                    : <ActionMenu
+                  {(() => {
+                    // INACTIVE → ACTIVE happens by onboarding in Lifecycle, so the only
+                    // inline option is deactivating an active employee. No option → plain badge.
+                    const opts = showOffboarded ? [] : STATUS_OPTIONS.filter(s => s.value !== emp.status);
+                    if (opts.length === 0) return <Badge value={emp.status} />;
+                    return (
+                      <ActionMenu
                         trigger={<span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Badge value={emp.status} /><i className="ti ti-chevron-down" style={{ fontSize: 11, color: 'var(--text2)' }} /></span>}
-                        items={STATUS_OPTIONS.filter(s => s.value !== emp.status).map(s => ({
-                          label: `Set ${s.value}`,
-                          icon: s.icon,
-                          danger: s.value === 'OFFBOARDED',
-                          onClick: () => handleStatusChange(emp, s.value),
-                        }))}
-                      />}
+                        items={opts.map(s => ({ label: `Set ${s.value}`, icon: s.icon, onClick: () => handleStatusChange(emp, s.value) }))}
+                      />
+                    );
+                  })()}
                 </td>
               </tr>
             ))}

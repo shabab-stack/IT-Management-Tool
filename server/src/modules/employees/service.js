@@ -51,9 +51,10 @@ export async function create(data) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // New hires start INACTIVE — they become ACTIVE when onboarded via Lifecycle.
     const { rows } = await client.query(
-      `INSERT INTO employees (full_name, first_name, last_name, email, department, job_title, macos_username, start_date)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      `INSERT INTO employees (full_name, first_name, last_name, email, department, job_title, macos_username, start_date, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'INACTIVE') RETURNING *`,
       [full_name, first_name, last_name, email.toLowerCase(), department, job_title, macos_username, start_date || null]
     );
     const emp = rows[0];

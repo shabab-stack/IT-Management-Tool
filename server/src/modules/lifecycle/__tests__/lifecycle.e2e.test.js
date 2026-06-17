@@ -50,7 +50,7 @@ describe('Employee lifecycle — full end-to-end flow', () => {
       job_title: 'Analyst',
     }));
     expect(emp.id).toBeTruthy();
-    expect(emp.status).toBe('ACTIVE');
+    expect(emp.status).toBe('INACTIVE'); // new hires start inactive until onboarded
 
     // Company asset + a SaaS tool to assign during onboarding.
     const asset = ok(await api().post('/api/assets').set(...bearer(adminToken)).send({
@@ -65,6 +65,12 @@ describe('Employee lifecycle — full end-to-end flow', () => {
     ok(await api().post('/api/lifecycle/onboard').set(...bearer(adminToken)).send({
       employee_id: emp.id, asset_ids: [asset.id], tool_ids: [tool.id],
     }));
+
+    // Onboarding activates the employee.
+    {
+      const { rows: [e] } = await pool.query('SELECT status FROM employees WHERE id=$1', [emp.id]);
+      expect(e.status).toBe('ACTIVE');
+    }
 
     // M365: license + a security group + a shared mailbox, with the employee in both.
     const license = ok(await api().post('/api/m365/licenses').set(...bearer(adminToken)).send({

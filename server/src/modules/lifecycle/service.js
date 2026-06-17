@@ -41,6 +41,9 @@ export async function onboard({ employee_id, asset_ids = [], tool_ids = [] }, ac
     );
   }
 
+  // Onboarding activates the employee (new hires are created INACTIVE).
+  await pool.query(`UPDATE employees SET status='ACTIVE', updated_at=NOW() WHERE id=$1`, [employee_id]);
+
   await appendEvent(employee_id, 'ONBOARDING_COMPLETE', { asset_ids, tool_ids }, actorId);
   return { ok: true };
 }
