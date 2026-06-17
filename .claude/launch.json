@@ -5,7 +5,7 @@
       "name": "client",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "cwd": "/Users/newuserbudapest/Desktop/IT-Management-Tool/client",
+      "cwd": "/Users/newuserbudapest/Downloads/IT-Management-Tool/client",
       "port": 5173
     }
   ]

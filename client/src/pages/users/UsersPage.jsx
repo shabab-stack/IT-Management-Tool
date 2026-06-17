@@ -108,6 +108,21 @@ export default function UsersPage() {
     catch (e) { alert(e.message); }
   }
 
+  // Strip IT staff privileges: drop the login back to READ_ONLY. The account stays
+  // active (they keep view access), but loses admin/manager rights and leaves this list.
+  async function handleRevertToReadOnly(u) {
+    const ok = await confirm({
+      title: 'Revert to read-only',
+      message: `Remove IT staff access from ${u.full_name || u.email}? ` +
+               `Their role drops from ${u.role.replace(/_/g, ' ')} to READ ONLY — they keep view access ` +
+               `but lose all admin/manager rights and will no longer appear in IT Staff Users.`,
+      confirmLabel: 'Revert to read-only',
+    });
+    if (!ok) return;
+    try { await api.update(u.id, { role: 'READ_ONLY' }); reload(); }
+    catch (e) { alert(e.message); }
+  }
+
   if (currentUser?.role !== 'IT_ADMIN') {
     return (
       <div className="section">
@@ -178,10 +193,11 @@ export default function UsersPage() {
                   <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{new Date(u.created_at).toLocaleDateString()}</td>
                   <td className="td-actions">
                     <ActionMenu items={[
-                      { label: 'Edit',       icon: 'ti-pencil',      onClick: () => openEdit(u) },
-                      { label: 'Unlock',     icon: 'ti-lock-open',   onClick: () => handleUnlock(u), disabled: !isLocked || isMe },
+                      { label: 'Edit',                 icon: 'ti-pencil',      onClick: () => openEdit(u) },
+                      { label: 'Unlock',               icon: 'ti-lock-open',   onClick: () => handleUnlock(u), disabled: !isLocked || isMe },
                       { divider: true },
-                      { label: 'Deactivate', icon: 'ti-user-off',    onClick: () => openDeactivate(u),  danger: true, disabled: !u.is_active || isMe },
+                      { label: 'Revert to read-only',  icon: 'ti-arrow-down',  onClick: () => handleRevertToReadOnly(u), disabled: isMe },
+                      { label: 'Deactivate',           icon: 'ti-user-off',    onClick: () => openDeactivate(u),  danger: true, disabled: !u.is_active || isMe },
                     ]} />
                   </td>
                 </tr>
