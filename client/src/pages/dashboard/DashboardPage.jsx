@@ -120,7 +120,7 @@ export default function DashboardPage() {
       {error && <div className="field-error" style={{ marginBottom: 16 }}>{error}</div>}
 
       {/* KPI row */}
-      <div className="stats-row">
+      <div className="stats-row dashboard-kpis">
         <div className="stat-card"><div className="stat-label">Active Employees</div><div className="stat-val">{v('active_employees')}</div><div className="stat-sub">Headcount on record</div></div>
         <div className="stat-card"><div className="stat-label">Active Assets</div><div className="stat-val">{v('active_assets')}</div><div className="stat-sub">Tracked hardware</div></div>
         <div className="stat-card"><div className="stat-label">Open Tickets</div><div className="stat-val">{v('open_tickets')}</div><div className="stat-sub">Awaiting resolution</div></div>

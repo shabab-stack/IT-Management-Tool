@@ -369,6 +369,9 @@ textarea:focus-visible{
 }
 .stat-val{font-size:26px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--primary);}
 .stat-sub{font-size:11px;color:var(--text2);margin-top:5px;}
+/* Dashboard KPIs: neutral (no colour) — plain value text, no accent stripe. */
+.dashboard-kpis .stat-val{color:var(--text1);}
+.dashboard-kpis .stat-card:before{display:none;}
 
 /* ── SECTIONS ── */
 .section{
