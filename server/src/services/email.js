@@ -138,3 +138,21 @@ export function inviteEmail({ employee, setupUrl }) {
     <p><a href="${setupUrl}" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Set My Password</a></p>
     <p style="font-size:12px;color:#888">This link expires in 7 days. If you didn't expect this, you can ignore this email.</p>`);
 }
+
+const STAFF_ROLE_BLURB = {
+  IT_ADMIN:   'full administrator access — user management, every module, and the audit log',
+  IT_MANAGER: 'manager access — all day-to-day operations: assets, people, lifecycle, tickets and reviews',
+};
+
+// Sent when an existing, already-active account is granted an IT staff role.
+// No password setup is needed (they already sign in), so this is purely a heads-up.
+export function staffRoleEmail({ user, role, portalUrl }) {
+  const label = role.replace(/_/g, ' ');
+  const blurb = STAFF_ROLE_BLURB[role] ?? `the ${label} role`;
+  return shell('Your IT platform access has changed', `
+    <p>Hi <strong>${user.full_name}</strong>,</p>
+    <p>Your access on the company IT platform has been updated — you are now an <strong>${label}</strong>.</p>
+    <p>This gives you ${blurb}. Your existing sign-in (<strong>${user.email}</strong>) and password are unchanged — just sign in as usual and you'll see the new tools.</p>
+    <p><a href="${portalUrl}" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Open the IT console</a></p>
+    <p style="font-size:12px;color:#888">If you weren't expecting this change, please contact your IT team.</p>`);
+}

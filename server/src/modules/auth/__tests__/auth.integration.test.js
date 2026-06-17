@@ -349,12 +349,26 @@ describe('Promote employee to IT staff (POST /api/auth/staff)', () => {
       .send({ employee_id: emp.id, role: 'IT_ADMIN' });
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ role: 'IT_ADMIN', invited: false });
+    // Role moved READ_ONLY -> IT_ADMIN, so they get a heads-up email (notified), no setup link.
+    expect(res.body).toMatchObject({ role: 'IT_ADMIN', invited: false, notified: true });
 
     const { rows: [u] } = await pool.query('SELECT role, is_active, setup_token_hash FROM users WHERE email=$1', ['active@corp.test']);
     expect(u.role).toBe('IT_ADMIN');
     expect(u.is_active).toBe(true);            // stays active — not locked out
     expect(u.setup_token_hash).toBeNull();     // no setup link forced
+  });
+
+  it('does not notify when the active login already has that role', async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    const emp = await makeEmployee('already-mgr@corp.test');
+    await createUser({ email: 'already-mgr@corp.test', password: 'Secret123!', role: 'IT_MANAGER', is_active: true });
+
+    const res = await request(app).post('/api/auth/staff')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ employee_id: emp.id, role: 'IT_MANAGER' });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ role: 'IT_MANAGER', invited: false, notified: false });
   });
 
   it('rejects a non-IT role', async () => {

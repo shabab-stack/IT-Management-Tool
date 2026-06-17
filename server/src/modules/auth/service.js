@@ -181,12 +181,26 @@ export async function promoteToStaff({ employee_id, role }) {
   if (!emp) { const e = new Error('Employee not found'); e.status = 404; throw e; }
 
   const { rows: [existing] } = await pool.query(
-    `SELECT id, is_active FROM users WHERE email=$1`, [emp.email.toLowerCase()]
+    `SELECT id, is_active, role FROM users WHERE email=$1`, [emp.email.toLowerCase()]
   );
 
   if (existing && existing.is_active) {
+    const roleChanged = existing.role !== role;
     await pool.query(`UPDATE users SET role=$1, updated_at=NOW() WHERE id=$2`, [role, existing.id]);
-    return { ok: true, email: emp.email, full_name: emp.full_name, role, invited: false };
+
+    // They already have a working login, so there's no password to set — just let
+    // them know their access level changed. Only email when the role actually moved.
+    if (roleChanged) {
+      const { sendMail, staffRoleEmail } = await import('../../services/email.js');
+      const portalUrl = process.env.CLIENT_URL ?? 'http://localhost:5173';
+      await sendMail({
+        to: emp.email,
+        subject: `You're now an ${role.replace(/_/g, ' ')} on the IT platform`,
+        html: staffRoleEmail({ user: { full_name: emp.full_name, email: emp.email }, role, portalUrl }),
+      }).catch(err => console.error('Staff role-change email failed:', err.message));
+    }
+
+    return { ok: true, email: emp.email, full_name: emp.full_name, role, invited: false, notified: roleChanged };
   }
 
   // No active login → (re)issue a setup invite carrying the chosen staff role.
