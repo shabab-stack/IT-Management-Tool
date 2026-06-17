@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
 import { useConfirm } from '../common/ConfirmProvider.jsx';
@@ -12,23 +12,38 @@ const seenKey = (scope, uid) => `notifSeen:${scope}:${uid ?? 'anon'}`;
 const getSeen = (scope, uid) => Number(localStorage.getItem(seenKey(scope, uid)) || 0);
 const setSeen = (scope, uid, n) => { try { localStorage.setItem(seenKey(scope, uid), String(n)); } catch { /* ignore */ } };
 
+// Bell notifications are derived (no server-side read flag), so we track "seen" by item
+// identity in localStorage. The badge then counts only items NEW since the bell was last
+// opened — e.g. 6 arrive, you open (all seen), 1 more arrives → badge shows 1, not 7.
+const bellSeenKey = (uid) => `notifSeenItems:${uid ?? 'anon'}`;
+const itemKey = (n) => `${n.type}:${n.ticket_id ?? n.request_id ?? n.asset_id ?? n.at ?? ''}`;
+const loadSeenItems = (uid) => { try { return new Set(JSON.parse(localStorage.getItem(bellSeenKey(uid)) || '[]')); } catch { return new Set(); } };
+const saveSeenItems = (uid, set) => { try { localStorage.setItem(bellSeenKey(uid), JSON.stringify([...set])); } catch { /* ignore */ } };
+
 function NotificationBell() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [data, setData]   = useState({ count: 0, items: [] });
-  const [seen, setSeenState] = useState(0);
+  const [seenItems, setSeenItems] = useState(() => loadSeenItems(user?.id));
   const [open, setOpen]   = useState(false);
   const ref = useRef(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
 
-  useEffect(() => { setSeenState(getSeen('bell', user?.id)); }, [user?.id]);
+  useEffect(() => { setSeenItems(loadSeenItems(user?.id)); }, [user?.id]);
 
+  const reload = useCallback(async () => {
+    try { const d = await self.getNotifications(); setData(d); return d; } catch { return null; }
+  }, []);
+
+  // Poll often enough that new notifications appear without a page refresh.
   useEffect(() => {
     let alive = true;
     async function load() { try { const d = await self.getNotifications(); if (alive) setData(d); } catch { /* ignore */ } }
     load();
-    const id = setInterval(load, 60000); // refresh each minute
+    const id = setInterval(load, 20000);
     return () => { alive = false; clearInterval(id); };
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     function onClick(e) { if (!ref.current?.contains(e.target)) setOpen(false); }
@@ -36,22 +51,29 @@ function NotificationBell() {
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
-  // Opening the panel = the user has checked their notifications → mark as seen.
+  // Mark every currently-shown notification as seen (and prune keys that no longer exist).
+  const markAllSeen = useCallback((items) => {
+    const next = new Set((items ?? []).map(itemKey));
+    saveSeenItems(user?.id, next);
+    setSeenItems(next);
+  }, [user?.id]);
+
+  // Opening the panel = the user has checked their notifications. Fetch the latest first
+  // so nothing that arrived since the last poll is missed, then clear the unread badge.
   function togglePanel() {
-    setOpen(o => {
-      if (!o) { setSeen('bell', user?.id, data.count); setSeenState(data.count); }
-      return !o;
-    });
+    const next = !open;
+    setOpen(next);
+    if (next) reload().then(d => markAllSeen((d ?? dataRef.current).items));
   }
 
-  const showBadge = data.count > 0 && data.count > seen;
+  const unreadCount = (data.items ?? []).filter(n => !seenItems.has(itemKey(n))).length;
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <button className="bell-btn" onClick={togglePanel} title="Notifications" aria-label="Notifications">
         <i className="ti ti-bell" aria-hidden="true" />
-        {showBadge && (
-          <span className="bell-badge">{data.count}</span>
+        {unreadCount > 0 && (
+          <span className="bell-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
         )}
       </button>
       {open && (
