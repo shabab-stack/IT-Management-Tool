@@ -184,6 +184,26 @@ textarea:focus-visible{
 }
 .logout-btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.30);}
 .logout-btn .ti{font-size:15px;}
+/* IT staff <-> personal workspace switch — sits above the user card, kept distinct so it's discoverable. */
+.view-switch-btn{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:100%;
+  margin-bottom:10px;
+  padding:9px 12px;
+  background:var(--white);
+  border:1px solid var(--white);
+  border-radius:8px;
+  color:var(--black);
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+  transition:opacity .15s;
+}
+.view-switch-btn:hover{opacity:.85;}
+.view-switch-btn .ti{font-size:15px;}
 
 /* ── MAIN ── */
 .main{

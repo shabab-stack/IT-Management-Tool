@@ -148,19 +148,24 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  // READ_ONLY logins are employees only. IT staff (admin/manager) are employees too,
+  // so they can drop into their personal self-service portal at /my and switch back.
+  // The sidebar follows the route: under /my we show the employee nav for everyone.
   const isEmployee = user?.role === 'READ_ONLY';
-  const navSections = isEmployee ? EMPLOYEE_NAV_SECTIONS : NAV_SECTIONS;
+  const inPortal = location.pathname.startsWith('/my');
+  const showEmployeeNav = isEmployee || inPortal;
+  const navSections = showEmployeeNav ? EMPLOYEE_NAV_SECTIONS : NAV_SECTIONS;
 
   const [badges, setBadges] = useState({});
   useEffect(() => {
     let alive = true;
     async function loadBadges() {
       try {
-        const counts = isEmployee
+        const counts = showEmployeeNav
           ? await self.getBadgeCounts()
           : await dashboardApi.getBadgeCounts();
         if (!alive) return;
-        if (isEmployee) {
+        if (showEmployeeNav) {
           setBadges({ '/my/tickets': counts.tickets, '/my/requests': counts.requests });
         } else {
           setBadges({ '/tickets': counts.tickets, '/equipment-requests': counts.requests });
@@ -170,12 +175,12 @@ export default function AppLayout() {
     loadBadges();
     const id = setInterval(loadBadges, 60000);
     return () => { alive = false; clearInterval(id); };
-  }, [isEmployee]);
+  }, [showEmployeeNav]);
 
   // For employees, visiting a tab marks its notifications as seen so the badge clears.
   const [, bumpSeen] = useState(0);
   useEffect(() => {
-    if (!isEmployee) return;
+    if (!showEmployeeNav) return;
     let changed = false;
     Object.keys(badges).forEach(route => {
       const onRoute = location.pathname === route || location.pathname.startsWith(route + '/');
@@ -207,7 +212,7 @@ export default function AppLayout() {
       {/* ── Sidebar ── */}
       <nav className="sidebar">
         <div className="sidebar-logo">
-          <Link to="/dashboard" className="brand-link" aria-label="Go to dashboard">
+          <Link to={showEmployeeNav ? '/my' : '/dashboard'} className="brand-link" aria-label="Go to home">
             <img src={murzilliLogo} alt="Murzilli Consulting" className="brand-logo" />
           </Link>
         </div>
@@ -218,7 +223,7 @@ export default function AppLayout() {
             {section.items.map(item => {
               const count = badges[item.to] || 0;
               // Employees: only show the badge for counts they haven't seen yet.
-              const showBadge = count > 0 && (!isEmployee || count > getSeen(item.to, user?.id));
+              const showBadge = count > 0 && (!showEmployeeNav || count > getSeen(item.to, user?.id));
               return (
                 <NavLink
                   key={item.to}
@@ -235,7 +240,7 @@ export default function AppLayout() {
           </div>
         ))}
 
-        {user?.role === 'IT_ADMIN' && (
+        {user?.role === 'IT_ADMIN' && !showEmployeeNav && (
           <div className="nav-section">
             <div className="nav-label">Admin</div>
             <NavLink
@@ -249,6 +254,18 @@ export default function AppLayout() {
         )}
 
         <div className="sidebar-footer">
+          {/* IT staff are employees too — let them hop into their personal self-service
+              workspace (request equipment, own tickets/devices) and back to the console. */}
+          {!isEmployee && (
+            <button
+              className="view-switch-btn"
+              onClick={() => navigate(inPortal ? '/dashboard' : '/my')}
+              title={inPortal ? 'Return to the IT admin console' : 'Open your personal employee workspace'}
+            >
+              <i className={`ti ${inPortal ? 'ti-arrow-back-up' : 'ti-user'}`} />
+              {inPortal ? 'Back to Admin Console' : 'Switch to My Workspace'}
+            </button>
+          )}
           <NavLink to="/profile" className="user-card" style={{ textDecoration: 'none', display: 'flex', cursor: 'pointer' }}>
             <div className="user-av">{initials}</div>
             <div className="user-info">
