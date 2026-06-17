@@ -9,6 +9,10 @@ import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 const ROLES = ['IT_ADMIN', 'IT_MANAGER', 'AUDITOR', 'READ_ONLY'];
 
+// "IT Staff Users" are the IT-related logins only. READ_ONLY (invited employees)
+// and AUDITOR belong elsewhere — they are not listed or created from this page.
+const IT_STAFF_ROLES = ['IT_ADMIN', 'IT_MANAGER'];
+
 const ROLE_DESC = {
   IT_ADMIN:   'Full access — user management, all modules, audit logs',
   IT_MANAGER: 'All operational actions — CRUD, assignments, lifecycle, reviews',
@@ -21,7 +25,9 @@ const EMPTY = { full_name: '', email: '', password: '', role: 'IT_MANAGER' };
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const confirm = useConfirm();
-  const { data: users, loading, error, reload } = useAsync(api.list);
+  const { data: allUsers, loading, error, reload } = useAsync(api.list);
+  // Only IT-related logins belong on this page (see IT_STAFF_ROLES).
+  const users = (allUsers ?? []).filter(u => IT_STAFF_ROLES.includes(u.role));
 
   const [modal, setModal]         = useState(null);
   const [selected, setSelected]   = useState(null);
@@ -218,7 +224,7 @@ export default function UsersPage() {
             <div className="form-group">
               <label>Role</label>
               <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))}>
-                {ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
+                {IT_STAFF_ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
               </select>
               <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
                 {ROLE_DESC[form.role]}

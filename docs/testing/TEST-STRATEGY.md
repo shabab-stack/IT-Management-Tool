@@ -1,7 +1,9 @@
 # Test Strategy
 
 How we test the IT Management Tool, what we test, and how to run it. Read this
-first; the concrete per-module cases live in [TEST-CASES.md](TEST-CASES.md).
+first; the concrete per-module cases live in [TEST-CASES.md](TEST-CASES.md), and
+the full cross-module employee-lifecycle walkthrough is in
+[E2E-LIFECYCLE.md](E2E-LIFECYCLE.md).
 
 ---
 

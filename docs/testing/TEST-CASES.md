@@ -201,6 +201,17 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 
 ---
 
+## End-to-End lifecycle  → covers FR-LC-01/02 + cross-module
+
+Implemented in `server/src/modules/lifecycle/__tests__/lifecycle.e2e.test.js`.
+Full walkthrough and run instructions: [E2E-LIFECYCLE.md](E2E-LIFECYCLE.md).
+
+| ID | FR | Title | Precondition → Steps → Expected | Type | Status |
+|----|----|-------|---------------------------------|------|--------|
+| TC-E2E-01 | FR-LC-01/02, FR-ASSET, FR-TOOL, FR-M365, FR-TKT, FR-AUDIT, FR-DASH | Full employee lifecycle | Fresh DB → onboard employee (asset + tool + M365 license + security group + shared mailbox) → raise & resolve a ticket → check KPIs/exports → offboard → assert asset returned, tool/license revoked, group + mailbox membership cleared, employee `OFFBOARDED`, all lifecycle events + audit rows present, KPIs/exports updated | Integration / E2E | ✅ |
+
+---
+
 ## Coverage summary
 
 | Module | Cases | Automated | Planned |
@@ -214,12 +225,13 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 | Lifecycle | 5 | 5 | 0 |
 | Dashboard | 4 | 3 | 1 |
 | Audit | 5 | 4 | 1 |
-| **Total** | **77** | **65** | **12** |
+| End-to-End | 1 | 1 | 0 |
+| **Total** | **78** | **66** | **12** |
 
-> Test count by `npm test`: **151 passing, 0 skipped** across 14 suites — 9
-> integration suites + 5 unit suites (RBAC matrix, SLA, ticket status machine,
-> warranty window, renewal reminders). Catalog cases often map to several
-> assertions / `describe.each` rows.
+> Test count by `npm run test:local`: **154 passing, 0 skipped** across 15 suites —
+> 10 integration suites (incl. the end-to-end lifecycle flow, TC-E2E-01) + 5 unit
+> suites (RBAC matrix, SLA, ticket status machine, warranty window, renewal
+> reminders). Catalog cases often map to several assertions / `describe.each` rows.
 >
 > Remaining planned cases all require **building the underlying feature first**:
 > the SLA-breach + critical-ticket alert jobs (FR-TKT-05/06), the M365 risk-score
@@ -240,3 +252,6 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 | 7 | Low | FR-TOOL-01: `tools.name` has no unique constraint despite "tool name unique" | 🟡 Noted |
 | 8 | Low | FR-M365-03: access risk score is client-supplied, no server-side formula | 🟡 Noted |
 | 9 | Low | Duplicate asset serial returns raw 500 instead of a clean 4xx | 🟡 Noted |
+| 10 | High | FR-LC-02: `lifecycle.offboard()` never cleared `m365_group_members` — security-group & shared-mailbox access survived offboarding (found by TC-E2E-01) | ✅ Fixed (`removed_at` set on offboard) |
+| 11 | High | FR-LC-02 / FR-AUTH: offboarding did not deactivate the employee's IT login (linked by email) — offboarded staff stayed active IT users | ✅ Fixed (deactivate login + revoke refresh tokens on offboard) |
+| 12 | Medium | "IT Staff Users" page listed all login roles incl. READ_ONLY invited employees | ✅ Fixed (filter to IT_ADMIN/IT_MANAGER) |

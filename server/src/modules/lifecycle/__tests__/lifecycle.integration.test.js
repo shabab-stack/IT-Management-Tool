@@ -96,6 +96,34 @@ describe('Offboarding (FR-LC-02)', () => {
     const { rows: events } = await pool.query(`SELECT event_type FROM lifecycle_events WHERE employee_id=$1`, [emp.id]);
     expect(events.map((e) => e.event_type)).toEqual(expect.arrayContaining(['OFFBOARDING_STARTED', 'OFFBOARDING_COMPLETE']));
   });
+
+  it('deactivates the matching IT staff login and revokes its sessions', async () => {
+    // Person who is both an employee and an IT staff user (linked by email).
+    const emp = await createEmployee();
+    const staff = await createUser({ role: 'IT_MANAGER', email: emp.email });
+    // Give them a live refresh token to stand in for an active session.
+    await pool.query(
+      `INSERT INTO refresh_tokens (user_id, token_hash, family, expires_at)
+       VALUES ($1,$2,$3, NOW() + INTERVAL '7 days')`,
+      [staff.id, `hash-${Math.random().toString(36).slice(2)}`, 'fam-1']
+    );
+
+    const res = await request(app).post('/api/lifecycle/offboard').set(...bearer(adminToken))
+      .send({ employee_id: emp.id });
+    expect(res.status).toBe(200);
+
+    // Login account is now inactive...
+    const { rows: [u] } = await pool.query('SELECT is_active FROM users WHERE id=$1', [staff.id]);
+    expect(u.is_active).toBe(false);
+
+    // ...so they no longer appear among active IT staff...
+    const list = await request(app).get('/api/auth/it-staff').set(...bearer(adminToken));
+    expect(list.body.map((s) => s.id)).not.toContain(staff.id);
+
+    // ...and their sessions can't be refreshed.
+    const { rows: liveTokens } = await pool.query('SELECT 1 FROM refresh_tokens WHERE user_id=$1 AND revoked=FALSE', [staff.id]);
+    expect(liveTokens).toHaveLength(0);
+  });
 });
 
 describe('Append-only lifecycle events (FR-LC-03)', () => {
