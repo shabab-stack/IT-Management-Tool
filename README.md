@@ -219,6 +219,9 @@ IT-Management-Tool/
 
 ## Getting Started
 
+> 🚀 **Just want to run and test it?** See **[RUNNING_LOCALLY.md](RUNNING_LOCALLY.md)** —
+> a self-contained quickstart (Docker or manual) with login credentials and a guided tour.
+
 ### Prerequisites
 
 * Node.js 18+
@@ -267,14 +270,18 @@ DB_PASSWORD=your_password
 JWT_SECRET=a_long_random_secret_at_least_32_chars
 ```
 
-### 4. Run the database migration
-
-Create the database, then apply the schema:
+### 4. Create the database, migrate, and seed an admin
 
 ```bash
-psql -U postgres -c "CREATE DATABASE it_management;"
-psql -U postgres -d it_management -f server/src/db/migrations/001_initial_schema.sql
+createdb it_management            # or: psql -U postgres -c "CREATE DATABASE it_management;"
+cd server
+npm run migrate                   # applies every migration in src/db/migrations
+npm run seed                      # creates the default admin user
+cd ..
 ```
+
+> **Login credentials** (from the seed): **`admin@it.local`** / **`Admin1234!`** (IT Admin).
+> Override with `SEED_EMAIL` / `SEED_PASSWORD` before seeding if you like.
 
 ### 5. Start the app
 
@@ -292,13 +299,22 @@ cd client && npm run dev
 
 ## Testing
 
-```bash
-# API
-cd server && npm test
+The backend integration suite runs against a real Postgres:
 
-# Frontend (Vitest — to be configured)
-cd client && npm test
+```bash
+cd server
+
+# Against a local Postgres (uses a throwaway `it_management_test` DB):
+npm run test:local
+
+# Or against a disposable Postgres in Docker:
+npm run test:int
 ```
+
+The frontend builds with `cd client && npm run build`.
+
+> 📖 See **[RUNNING_LOCALLY.md](RUNNING_LOCALLY.md)** for a self-contained quickstart
+> (Docker or manual), login credentials, and a guided tour for testing the app.
 
 ---
 
