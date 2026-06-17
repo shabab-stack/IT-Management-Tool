@@ -31,12 +31,13 @@ export async function getById(id) {
 }
 
 export async function history(id) {
-  const [tickets, assets, audit] = await Promise.all([
+  const [tickets, assets, tools, audit] = await Promise.all([
     pool.query(`SELECT id, title, status, created_at FROM tickets WHERE reporter_id=$1 ORDER BY created_at DESC`, [id]),
-    pool.query(`SELECT a.id, a.name, aa.assigned_at, aa.unassigned_at FROM asset_assignments aa JOIN assets a ON a.id=aa.asset_id WHERE aa.employee_id=$1 ORDER BY aa.assigned_at DESC`, [id]),
+    pool.query(`SELECT a.id, a.name, a.asset_type, aa.assigned_at, aa.unassigned_at FROM asset_assignments aa JOIN assets a ON a.id=aa.asset_id WHERE aa.employee_id=$1 ORDER BY aa.assigned_at DESC`, [id]),
+    pool.query(`SELECT t.id, t.name, ta.assigned_at, ta.revoked_at FROM tool_assignments ta JOIN tools t ON t.id=ta.tool_id WHERE ta.employee_id=$1 ORDER BY ta.assigned_at DESC`, [id]),
     pool.query(`SELECT action, entity, created_at FROM audit_logs WHERE entity_id=$1 ORDER BY created_at DESC LIMIT 100`, [id]),
   ]);
-  return { tickets: tickets.rows, assets: assets.rows, audit: audit.rows };
+  return { tickets: tickets.rows, assets: assets.rows, tools: tools.rows, audit: audit.rows };
 }
 
 // Trim text fields (empty -> null) so values don't differ only by stray whitespace.

@@ -75,6 +75,30 @@ describe('Employee CRUD (FR-EMP-01)', () => {
   });
 });
 
+describe('Employee history (FR-EMP-06)', () => {
+  it('returns device and tool assignments with their dates', async () => {
+    const create = await request(app).post('/api/employees').set(...bearer(adminToken)).send(newEmployee());
+    const empId = create.body.id;
+
+    // a device assignment and a tool grant for this employee
+    const { rows: [asset] } = await pool.query(
+      `INSERT INTO assets (name, asset_type, serial_number) VALUES ('Dell XPS','Laptop',$1) RETURNING id`,
+      [`SN-${Math.random().toString(36).slice(2)}`]
+    );
+    await pool.query(`INSERT INTO asset_assignments (asset_id, employee_id) VALUES ($1,$2)`, [asset.id, empId]);
+    const { rows: [tool] } = await pool.query(`INSERT INTO tools (name) VALUES ('Figma') RETURNING id`);
+    await pool.query(`INSERT INTO tool_assignments (tool_id, employee_id) VALUES ($1,$2)`, [tool.id, empId]);
+
+    const res = await request(app).get(`/api/employees/${empId}/history`).set(...bearer(adminToken));
+    expect(res.status).toBe(200);
+    expect(res.body.assets).toHaveLength(1);
+    expect(res.body.assets[0]).toMatchObject({ name: 'Dell XPS', asset_type: 'Laptop' });
+    expect(res.body.tools).toHaveLength(1);
+    expect(res.body.tools[0]).toMatchObject({ name: 'Figma' });
+    expect(res.body.tools[0].assigned_at).toBeTruthy();
+  });
+});
+
 describe('Soft delete + GDPR retention (FR-EMP-01/05)', () => {
   it('soft-deletes: row is retained, marked OFFBOARDED, hidden from list', async () => {
     const created = await request(app).post('/api/employees').set(...bearer(adminToken)).send(newEmployee());
