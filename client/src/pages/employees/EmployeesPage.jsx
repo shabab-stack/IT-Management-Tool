@@ -255,7 +255,6 @@ export default function EmployeesPage() {
             <col style={{ width: '10%' }} />
             <col style={{ width: '15%' }} />
             <col />
-            <col style={{ width: '52px' }} />
           </colgroup>
           <thead>
             <tr>
@@ -275,12 +274,11 @@ export default function EmployeesPage() {
                     : <i className="ti ti-arrows-sort" style={{ marginLeft: 4, fontSize: 10, opacity: 0.4 }} />}
                 </th>
               ))}
-              <th className="th-actions"></th>
             </tr>
           </thead>
           <tbody className='tb-body'>
-            {viewLoading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
-            {!viewLoading && sorted.length === 0 && <tr><td colSpan={8} className="empty-row">{showOffboarded ? 'No offboarded employees.' : 'No employees found.'}</td></tr>}
+            {viewLoading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
+            {!viewLoading && sorted.length === 0 && <tr><td colSpan={7} className="empty-row">{showOffboarded ? 'No offboarded employees.' : 'No employees found.'}</td></tr>}
             {sorted.map(emp => (
               <tr key={emp.id}
                 onClick={() => { if (!showOffboarded) navigate(`/employees/${emp.id}`); }}
@@ -334,18 +332,6 @@ export default function EmployeesPage() {
                           onClick: () => handleStatusChange(emp, s.value),
                         }))}
                       />}
-                </td>
-                <td className="td-actions" onClick={e => e.stopPropagation()}>
-                  {!showOffboarded && (
-                    <ActionMenu items={[
-                      { label: 'Devices',  icon: 'ti-qrcode',      onClick: () => openDevices(emp) },
-                      { label: 'History',  icon: 'ti-history',     onClick: () => openHistory(emp) },
-                      { label: 'Invite to portal', icon: 'ti-mail-forward', onClick: () => handleInvite(emp) },
-                      { label: 'Edit',     icon: 'ti-pencil',      onClick: () => openEdit(emp) },
-                      { divider: true },
-                      { label: 'Delete',   icon: 'ti-trash',       onClick: () => openDelete(emp), danger: true },
-                    ]} />
-                  )}
                 </td>
               </tr>
             ))}
