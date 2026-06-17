@@ -32,9 +32,13 @@ export default function UsersPage() {
   const users = (allUsers ?? []).filter(u => IT_STAFF_ROLES.includes(u.role));
 
   // IT staff are employees at baseline: to add one we promote an existing employee
-  // rather than retyping their details. Offer employees who don't already have an
-  // active login here (by email).
-  const staffEmails = new Set((allUsers ?? []).filter(u => u.is_active).map(u => u.email?.toLowerCase()));
+  // rather than retyping their details. Exclude only employees who are *already* IT
+  // staff (i.e. already on this page). A plain READ_ONLY login is still eligible — that
+  // covers re-promoting someone who was reverted to read-only, and promoting an invited
+  // employee in place (the API updates an active login's role rather than re-inviting).
+  const staffEmails = new Set(
+    (allUsers ?? []).filter(u => IT_STAFF_ROLES.includes(u.role)).map(u => u.email?.toLowerCase())
+  );
   const eligibleEmployees = (allEmployees ?? []).filter(e => e.email && !staffEmails.has(e.email.toLowerCase()));
 
   const [modal, setModal]         = useState(null);
