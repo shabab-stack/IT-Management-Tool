@@ -57,7 +57,8 @@ function Bars({ rows }) {
         <span style={{ color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>{r.count}</span>
       </div>
       <div style={{ height: 6, background: 'var(--bg3)', borderRadius: 9999 }}>
-        <div style={{ height: '100%', width: `${(r.count / max) * 100}%`, background: r.color, borderRadius: 9999 }} />
+        {/* Uniform brand colour — the row label already identifies each status. */}
+        <div style={{ height: '100%', width: `${(r.count / max) * 100}%`, background: 'var(--primary)', borderRadius: 9999 }} />
       </div>
     </div>
   ));
@@ -120,7 +121,7 @@ export default function DashboardPage() {
       {error && <div className="field-error" style={{ marginBottom: 16 }}>{error}</div>}
 
       {/* KPI row */}
-      <div className="stats-row">
+      <div className="stats-row dashboard-kpis">
         <div className="stat-card"><div className="stat-label">Active Employees</div><div className="stat-val">{v('active_employees')}</div><div className="stat-sub">Headcount on record</div></div>
         <div className="stat-card"><div className="stat-label">Active Assets</div><div className="stat-val">{v('active_assets')}</div><div className="stat-sub">Tracked hardware</div></div>
         <div className="stat-card"><div className="stat-label">Open Tickets</div><div className="stat-val">{v('open_tickets')}</div><div className="stat-sub">Awaiting resolution</div></div>
@@ -144,9 +145,9 @@ export default function DashboardPage() {
       <div className="dash-grid">
         <Panel icon="ti-shield-half" title="Warranty Expiring" sub="Next 90 days">
           <div style={{ display: 'flex', gap: 10, marginBottom: warranty.d30.length ? 14 : 0 }}>
-            {[['≤ 30 days', warranty.d30, '#991b1b'], ['31–60', warranty.d60, '#b45309'], ['61–90', warranty.d90, '#854d0e']].map(([label, items, color]) => (
+            {[['≤ 30 days', warranty.d30], ['31–60', warranty.d60], ['61–90', warranty.d90]].map(([label, items]) => (
               <div key={label} style={{ flex: 1, background: 'var(--bg3)', borderRadius: 10, padding: '12px 14px', textAlign: 'center' }}>
-                <div style={{ fontSize: 22, fontWeight: 800, color }}>{items.length}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--primary)' }}>{items.length}</div>
                 <div style={{ fontSize: 10, color: 'var(--text2)', marginTop: 2 }}>{label}</div>
               </div>
             ))}
@@ -154,7 +155,7 @@ export default function DashboardPage() {
           {warranty.d30.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
               {warranty.d30.slice(0, 8).map(a => (
-                <span key={a.id} className="chip" style={{ background: '#fee2e2', color: '#991b1b' }}>{a.name}</span>
+                <span key={a.id} className="chip">{a.name}</span>
               ))}
             </div>
           )}

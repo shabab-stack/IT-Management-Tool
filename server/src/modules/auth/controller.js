@@ -19,6 +19,16 @@ export async function login(req, res, next) {
   } catch (err) { next(err); }
 }
 
+export async function register(req, res, next) {
+  try {
+    const { accessToken, refreshToken } = await service.register(req.body, req.ip, req.headers['user-agent']);
+    res
+      .cookie('refreshToken', refreshToken, REFRESH_COOKIE)
+      .status(201)
+      .json({ accessToken });
+  } catch (err) { next(err); }
+}
+
 export async function refresh(req, res, next) {
   try {
     const token = req.cookies.refreshToken;
@@ -80,6 +90,11 @@ export async function deactivateUser(req, res, next) {
 
 export async function inviteEmployee(req, res, next) {
   try { res.json(await service.inviteEmployee(req.body.employeeId)); }
+  catch (err) { next(err); }
+}
+
+export async function promoteToStaff(req, res, next) {
+  try { res.status(201).json(await service.promoteToStaff(req.body)); }
   catch (err) { next(err); }
 }
 

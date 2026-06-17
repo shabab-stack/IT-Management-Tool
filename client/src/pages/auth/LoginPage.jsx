@@ -91,8 +91,9 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p style={{ textAlign: 'center', marginTop: 20, fontSize: 11, color: 'var(--text2)' }}>
-          Access restricted to authorised IT staff only.
+        <p style={{ textAlign: 'center', marginTop: 20, fontSize: 12, color: 'var(--text2)' }}>
+          New here?{' '}
+          <Link to="/signup" style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 600 }}>Create an account</Link>
         </p>
       </div>
     </div>

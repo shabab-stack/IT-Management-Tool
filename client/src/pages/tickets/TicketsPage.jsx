@@ -6,9 +6,19 @@ import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import { useAuth } from '../../store/authStore.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 const EMPTY = { title: '', description: '', priority: 'MEDIUM', category: '', reporter_id: '', assignee_id: '' };
 const STATUSES   = ['OPEN', 'IN_PROGRESS', 'PENDING', 'RESOLVED', 'CLOSED'];
+const STATUS_LABEL = { OPEN: 'Open', IN_PROGRESS: 'In Progress', PENDING: 'Pending', RESOLVED: 'Resolved', CLOSED: 'Closed' };
+
+// Turn the backend's terse transition error into something friendly for the popup.
+function statusErrorMessage(err, target) {
+  if (/illegal status transition/i.test(err?.message || '')) {
+    return `This ticket can’t go straight to “${STATUS_LABEL[target] ?? target}”. Move it through the workflow first — for example mark it In Progress or Resolved, then close it.`;
+  }
+  return err?.message ?? 'Something went wrong. Please try again.';
+}
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 const CATEGORIES = ['Hardware', 'Software', 'Access', 'Network', 'Other'];
 
@@ -24,6 +34,7 @@ const setTicketSeen = (id, uid, n) => { try { localStorage.setItem(tSeenKey(id, 
 
 export default function TicketsPage() {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const { data: tickets, loading, error, reload } = useAsync(api.list);
   const { data: employees } = useAsync(listEmployees);
   const { data: itStaff }   = useAsync(usersApi.listITStaff);
@@ -109,12 +120,12 @@ export default function TicketsPage() {
 
   async function handleStatusChange(ticketId, status) {
     try { await api.update(ticketId, { status }); reload(); }
-    catch (e) { alert(e.message); }
+    catch (e) { confirm({ alert: true, title: 'Can’t change status', message: statusErrorMessage(e, status) }); }
   }
 
   async function handleAssign(ticketId, assigneeId) {
     try { await api.update(ticketId, { assignee_id: assigneeId || null }); reload(); }
-    catch (e) { alert(e.message); }
+    catch (e) { confirm({ alert: true, title: 'Couldn’t assign ticket', message: e.message }); }
   }
 
   async function handleAssignFromDetail(assigneeId) {
@@ -122,7 +133,7 @@ export default function TicketsPage() {
       const updated = await api.update(selected.id, { assignee_id: assigneeId || null });
       setSelected(s => ({ ...s, assignee_id: updated.assignee_id, assignee_name: (itStaff ?? []).find(u => u.id === assigneeId)?.full_name ?? null }));
       reload();
-    } catch (e) { alert(e.message); }
+    } catch (e) { confirm({ alert: true, title: 'Couldn’t assign ticket', message: e.message }); }
   }
 
   async function handleStatusFromDetail(status) {
@@ -131,7 +142,7 @@ export default function TicketsPage() {
       await api.update(selected.id, { status });
       setSelected(s => ({ ...s, status }));
       reload();
-    } catch (e) { alert(e.message); }
+    } catch (e) { confirm({ alert: true, title: 'Can’t change status', message: statusErrorMessage(e, status) }); }
   }
 
   async function handleSendMessage() {
@@ -141,7 +152,7 @@ export default function TicketsPage() {
       const msg = await api.addMessage(selected.id, { body: msgBody, is_internal: isInternal });
       setMessages(m => [...m, msg]);
       setMsgBody('');
-    } catch (e) { alert(e.message); }
+    } catch (e) { confirm({ alert: true, title: 'Message not sent', message: e.message }); }
     finally { setSaving(false); }
   }
 

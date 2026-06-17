@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './store/authStore.jsx';
 import AppLayout from './components/layout/AppLayout.jsx';
 import LoginPage from './pages/auth/LoginPage.jsx';
+import SignUpPage from './pages/auth/SignUpPage.jsx';
 import SetPasswordPage from './pages/auth/SetPasswordPage.jsx';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage.jsx';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage.jsx';
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
   { path: '/device/:id', element: <DevicePage /> },
   { path: '/login', element: <LoginPage /> },
+  { path: '/signup', element: <SignUpPage /> },
   { path: '/set-password',    element: <SetPasswordPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password',  element: <ResetPasswordPage /> },

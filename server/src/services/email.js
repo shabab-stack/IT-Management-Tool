@@ -138,3 +138,51 @@ export function inviteEmail({ employee, setupUrl }) {
     <p><a href="${setupUrl}" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Set My Password</a></p>
     <p style="font-size:12px;color:#888">This link expires in 7 days. If you didn't expect this, you can ignore this email.</p>`);
 }
+
+// Sent after a visitor self-registers on the portal.
+export function welcomeEmail({ user, portalUrl }) {
+  return shell('Welcome to the IT portal', `
+    <p>Hi <strong>${user.full_name}</strong>,</p>
+    <p>Your account on the Murzilli IT portal is ready. You can view the devices and software assigned to you, raise support tickets, and request equipment — all in one place.</p>
+    <p>You're signed in with <strong>${user.email}</strong>.</p>
+    <p><a href="${portalUrl}/my" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Open My Workspace</a></p>
+    <p style="font-size:12px;color:#888">If you didn't create this account, please contact your IT team.</p>`);
+}
+
+const STAFF_ROLE_BLURB = {
+  IT_ADMIN:   'full administrator access — user management, every module, and the audit log',
+  IT_MANAGER: 'manager access — all day-to-day operations: assets, people, lifecycle, tickets and reviews',
+};
+
+// Sent to the requesting employee when IT approves or rejects their equipment request.
+export function requestDecisionEmail({ employee, request, portalUrl }) {
+  const approved = request.status === 'APPROVED';
+  const qty = request.quantity > 1 ? `${request.quantity} × ` : '';
+  const verdict = approved
+    ? '<span style="color:#15803d;font-weight:700">approved ✓</span>'
+    : '<span style="color:#b91c1c;font-weight:700">not approved</span>';
+  const note = request.review_note
+    ? `<div style="background:#f8f4f8;border-left:4px solid #581b4e;border-radius:6px;padding:14px 18px;margin:16px 0;font-size:13px;white-space:pre-wrap"><strong>Note from IT:</strong><br>${String(request.review_note).replace(/</g, '&lt;')}</div>`
+    : '';
+  return shell('Update on your equipment request', `
+    <p>Hi <strong>${employee.full_name}</strong>,</p>
+    <p>Your equipment request for <strong>${qty}${request.item_type}</strong> has been ${verdict}.</p>
+    ${note}
+    <p>${approved
+        ? 'IT will be in touch about next steps and delivery.'
+        : 'If you have questions or think this needs another look, reply from your workspace and IT will follow up.'}</p>
+    <p><a href="${portalUrl}/my/requests" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:700">View my requests</a></p>`);
+}
+
+// Sent when an existing, already-active account is granted an IT staff role.
+// No password setup is needed (they already sign in), so this is purely a heads-up.
+export function staffRoleEmail({ user, role, portalUrl }) {
+  const label = role.replace(/_/g, ' ');
+  const blurb = STAFF_ROLE_BLURB[role] ?? `the ${label} role`;
+  return shell('Your IT platform access has changed', `
+    <p>Hi <strong>${user.full_name}</strong>,</p>
+    <p>Your access on the company IT platform has been updated — you are now an <strong>${label}</strong>.</p>
+    <p>This gives you ${blurb}. Your existing sign-in (<strong>${user.email}</strong>) and password are unchanged — just sign in as usual and you'll see the new tools.</p>
+    <p><a href="${portalUrl}" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Open the IT console</a></p>
+    <p style="font-size:12px;color:#888">If you weren't expecting this change, please contact your IT team.</p>`);
+}

@@ -31,12 +31,13 @@ export async function getById(id) {
 }
 
 export async function history(id) {
-  const [tickets, assets, audit] = await Promise.all([
+  const [tickets, assets, tools, audit] = await Promise.all([
     pool.query(`SELECT id, title, status, created_at FROM tickets WHERE reporter_id=$1 ORDER BY created_at DESC`, [id]),
-    pool.query(`SELECT a.id, a.name, aa.assigned_at, aa.unassigned_at FROM asset_assignments aa JOIN assets a ON a.id=aa.asset_id WHERE aa.employee_id=$1 ORDER BY aa.assigned_at DESC`, [id]),
+    pool.query(`SELECT a.id, a.name, a.asset_type, aa.assigned_at, aa.unassigned_at FROM asset_assignments aa JOIN assets a ON a.id=aa.asset_id WHERE aa.employee_id=$1 ORDER BY aa.assigned_at DESC`, [id]),
+    pool.query(`SELECT t.id, t.name, ta.assigned_at, ta.revoked_at FROM tool_assignments ta JOIN tools t ON t.id=ta.tool_id WHERE ta.employee_id=$1 ORDER BY ta.assigned_at DESC`, [id]),
     pool.query(`SELECT action, entity, created_at FROM audit_logs WHERE entity_id=$1 ORDER BY created_at DESC LIMIT 100`, [id]),
   ]);
-  return { tickets: tickets.rows, assets: assets.rows, audit: audit.rows };
+  return { tickets: tickets.rows, assets: assets.rows, tools: tools.rows, audit: audit.rows };
 }
 
 // Trim text fields (empty -> null) so values don't differ only by stray whitespace.
@@ -50,9 +51,10 @@ export async function create(data) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // New hires start INACTIVE — they become ACTIVE when onboarded via Lifecycle.
     const { rows } = await client.query(
-      `INSERT INTO employees (full_name, first_name, last_name, email, department, job_title, macos_username, start_date)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      `INSERT INTO employees (full_name, first_name, last_name, email, department, job_title, macos_username, start_date, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'INACTIVE') RETURNING *`,
       [full_name, first_name, last_name, email.toLowerCase(), department, job_title, macos_username, start_date || null]
     );
     const emp = rows[0];

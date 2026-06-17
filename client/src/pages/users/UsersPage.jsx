@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/users.js';
+import * as employeesApi from '../../api/employees.js';
 import { useAuth } from '../../store/authStore.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
@@ -9,6 +10,10 @@ import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 const ROLES = ['IT_ADMIN', 'IT_MANAGER', 'AUDITOR', 'READ_ONLY'];
 
+// "IT Staff Users" are the IT-related logins only. READ_ONLY (invited employees)
+// and AUDITOR belong elsewhere — they are not listed or created from this page.
+const IT_STAFF_ROLES = ['IT_ADMIN', 'IT_MANAGER'];
+
 const ROLE_DESC = {
   IT_ADMIN:   'Full access — user management, all modules, audit logs',
   IT_MANAGER: 'All operational actions — CRUD, assignments, lifecycle, reviews',
@@ -16,21 +21,35 @@ const ROLE_DESC = {
   READ_ONLY:  'View dashboards and lists — can raise tickets',
 };
 
-const EMPTY = { full_name: '', email: '', password: '', role: 'IT_MANAGER' };
+const NEW_STAFF = { employee_id: '', role: 'IT_MANAGER' };
 
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const confirm = useConfirm();
-  const { data: users, loading, error, reload } = useAsync(api.list);
+  const { data: allUsers, loading, error, reload } = useAsync(api.list);
+  const { data: allEmployees } = useAsync(employeesApi.list);
+  // Only IT-related logins belong on this page (see IT_STAFF_ROLES).
+  const users = (allUsers ?? []).filter(u => IT_STAFF_ROLES.includes(u.role));
+
+  // IT staff are employees at baseline: to add one we promote an existing employee
+  // rather than retyping their details. Exclude only employees who are *already* IT
+  // staff (i.e. already on this page). A plain READ_ONLY login is still eligible — that
+  // covers re-promoting someone who was reverted to read-only, and promoting an invited
+  // employee in place (the API updates an active login's role rather than re-inviting).
+  const staffEmails = new Set(
+    (allUsers ?? []).filter(u => IT_STAFF_ROLES.includes(u.role)).map(u => u.email?.toLowerCase())
+  );
+  const eligibleEmployees = (allEmployees ?? []).filter(e => e.email && !staffEmails.has(e.email.toLowerCase()));
 
   const [modal, setModal]         = useState(null);
   const [selected, setSelected]   = useState(null);
-  const [form, setForm]           = useState(EMPTY);
+  const [form, setForm]           = useState({ full_name: '', email: '', password: '', role: 'IT_MANAGER' });
+  const [staff, setStaff]         = useState(NEW_STAFF);
   const [showPass, setShowPass]   = useState(false);
   const [saving, setSaving]       = useState(false);
   const [formError, setFormError] = useState('');
 
-  function openCreate() { setForm(EMPTY); setShowPass(false); setFormError(''); setModal('create'); }
+  function openCreate() { setStaff(NEW_STAFF); setFormError(''); setModal('create'); }
 
   function openEdit(u) {
     setSelected(u);
@@ -41,20 +60,35 @@ export default function UsersPage() {
   function openDeactivate(u) { setSelected(u); setFormError(''); setModal('deactivate'); }
   function close() { setModal(null); setSelected(null); }
 
+  // Edit an existing login (name / role / optional new password).
   async function handleSave() {
-    if (!form.full_name.trim())               { setFormError('Full name is required.'); return; }
-    if (!form.email.trim())                   { setFormError('Email is required.'); return; }
-    if (modal === 'create' && !form.password) { setFormError('Password is required.'); return; }
+    if (!form.full_name.trim()) { setFormError('Full name is required.'); return; }
 
     setSaving(true); setFormError('');
     try {
-      if (modal === 'create') {
-        await api.create({ full_name: form.full_name, email: form.email, password: form.password, role: form.role });
-      } else {
-        const payload = { full_name: form.full_name, role: form.role };
-        if (form.password) payload.password = form.password;
-        await api.update(selected.id, payload);
-      }
+      const payload = { full_name: form.full_name, role: form.role };
+      if (form.password) payload.password = form.password;
+      await api.update(selected.id, payload);
+      reload(); close();
+    } catch (e) { setFormError(e.message); }
+    finally { setSaving(false); }
+  }
+
+  // Promote a chosen employee to IT staff. Confirms first, then sends a setup invite.
+  async function handlePromote() {
+    if (!staff.employee_id) { setFormError('Please choose an employee.'); return; }
+    const emp = eligibleEmployees.find(e => e.id === staff.employee_id);
+    const ok = await confirm({
+      title: 'Add IT staff member',
+      message: `Add ${emp?.full_name} (${emp?.email}) as ${staff.role.replace(/_/g, ' ')}? ` +
+               `They'll receive an email with a link to set their own password; the account stays inactive until they do.`,
+      confirmLabel: 'Send invite',
+    });
+    if (!ok) return;
+
+    setSaving(true); setFormError('');
+    try {
+      await api.promoteStaff({ employee_id: staff.employee_id, role: staff.role });
       reload(); close();
     } catch (e) { setFormError(e.message); }
     finally { setSaving(false); }
@@ -75,6 +109,21 @@ export default function UsersPage() {
     });
     if (!ok) return;
     try { await api.unlock(u.id); reload(); }
+    catch (e) { alert(e.message); }
+  }
+
+  // Strip IT staff privileges: drop the login back to READ_ONLY. The account stays
+  // active (they keep view access), but loses admin/manager rights and leaves this list.
+  async function handleRevertToReadOnly(u) {
+    const ok = await confirm({
+      title: 'Revert to read-only',
+      message: `Remove IT staff access from ${u.full_name || u.email}? ` +
+               `Their role drops from ${u.role.replace(/_/g, ' ')} to READ ONLY — they keep view access ` +
+               `but lose all admin/manager rights and will no longer appear in IT Staff Users.`,
+      confirmLabel: 'Revert to read-only',
+    });
+    if (!ok) return;
+    try { await api.update(u.id, { role: 'READ_ONLY' }); reload(); }
     catch (e) { alert(e.message); }
   }
 
@@ -134,9 +183,11 @@ export default function UsersPage() {
                   <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{u.email}</td>
                   <td><Badge value={u.role} /></td>
                   <td>
-                    <span className={`badge ${u.is_active ? 'badge-green' : 'badge-gray'}`}>
-                      {u.is_active ? 'Active' : 'Deactivated'}
-                    </span>
+                    {u.is_active
+                      ? <span className="badge badge-green">Active</span>
+                      : u.pending_setup
+                        ? <span className="badge badge-amber">Pending setup</span>
+                        : <span className="badge badge-gray">Deactivated</span>}
                   </td>
                   <td>
                     {isLocked
@@ -146,10 +197,10 @@ export default function UsersPage() {
                   <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{new Date(u.created_at).toLocaleDateString()}</td>
                   <td className="td-actions">
                     <ActionMenu items={[
-                      { label: 'Edit',       icon: 'ti-pencil',      onClick: () => openEdit(u) },
-                      { label: 'Unlock',     icon: 'ti-lock-open',   onClick: () => handleUnlock(u), disabled: !isLocked || isMe },
+                      { label: 'Unlock',               icon: 'ti-lock-open',   onClick: () => handleUnlock(u), disabled: !isLocked || isMe },
                       { divider: true },
-                      { label: 'Deactivate', icon: 'ti-user-off',    onClick: () => openDeactivate(u),  danger: true, disabled: !u.is_active || isMe },
+                      { label: 'Revert to read-only',  icon: 'ti-arrow-down',  onClick: () => handleRevertToReadOnly(u), disabled: isMe },
+                      { label: 'Deactivate',           icon: 'ti-user-off',    onClick: () => openDeactivate(u),  danger: true, disabled: !u.is_active || isMe },
                     ]} />
                   </td>
                 </tr>
@@ -175,9 +226,56 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {/* Create / Edit */}
-      {(modal === 'create' || modal === 'edit') && (
-        <Modal title={modal === 'create' ? 'Add IT Staff User' : 'Edit User'} onClose={close}>
+      {/* Add IT staff — pick an existing employee to promote */}
+      {modal === 'create' && (
+        <Modal title="Add IT Staff User" onClose={close}>
+          <div className="modal-body">
+            {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+
+            <p style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 14, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
+              IT staff are employees too. Choose who to grant platform access — they’ll
+              get an email to set their own password (no password needed here).
+            </p>
+
+            <div className="form-group">
+              <label>Employee</label>
+              <select value={staff.employee_id} onChange={e => setStaff(s => ({ ...s, employee_id: e.target.value }))}>
+                <option value="">Select an employee…</option>
+                {eligibleEmployees.map(e => (
+                  <option key={e.id} value={e.id}>
+                    {e.full_name} — {e.email}{e.department ? ` (${e.department})` : ''}
+                  </option>
+                ))}
+              </select>
+              {eligibleEmployees.length === 0 && (
+                <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0 }}>
+                  Every employee already has a login here. Add the person under Employees first.
+                </p>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label>Role</label>
+              <select value={staff.role} onChange={e => setStaff(s => ({ ...s, role: e.target.value }))}>
+                {IT_STAFF_ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
+              </select>
+              <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
+                {ROLE_DESC[staff.role]}
+              </p>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>Cancel</button>
+            <button className="btn btn-primary" onClick={handlePromote} disabled={saving || !staff.employee_id}>
+              {saving ? 'Sending…' : 'Add as IT Staff'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Edit an existing login */}
+      {modal === 'edit' && (
+        <Modal title="Edit User" onClose={close}>
           <div className="modal-body">
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
 
@@ -188,19 +286,16 @@ export default function UsersPage() {
 
             <div className="form-group">
               <label>Work Email</label>
-              <input type="email" placeholder="jane@company.com" value={form.email}
-                onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                disabled={modal === 'edit'}
-              />
-              {modal === 'edit' && <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4, textTransform: 'none', letterSpacing: 0 }}>Email cannot be changed after creation.</p>}
+              <input type="email" value={form.email} disabled />
+              <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4, textTransform: 'none', letterSpacing: 0 }}>Email cannot be changed after creation.</p>
             </div>
 
             <div className="form-group">
-              <label>{modal === 'edit' ? 'New Password (leave blank to keep current)' : 'Password'}</label>
+              <label>New Password (leave blank to keep current)</label>
               <div style={{ position: 'relative' }}>
                 <input
                   type={showPass ? 'text' : 'password'}
-                  placeholder={modal === 'edit' ? '••••••••' : 'Min 8 characters'}
+                  placeholder="••••••••"
                   value={form.password}
                   onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                   style={{ paddingRight: 40 }}
@@ -218,7 +313,7 @@ export default function UsersPage() {
             <div className="form-group">
               <label>Role</label>
               <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))}>
-                {ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
+                {IT_STAFF_ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>)}
               </select>
               <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
                 {ROLE_DESC[form.role]}
@@ -228,7 +323,7 @@ export default function UsersPage() {
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>
             <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving…' : modal === 'create' ? 'Create User' : 'Save Changes'}
+              {saving ? 'Saving…' : 'Save Changes'}
             </button>
           </div>
         </Modal>

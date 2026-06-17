@@ -6,6 +6,7 @@ import * as ctrl from './controller.js';
 const router = Router();
 
 // Public
+router.post('/register', ctrl.register);             // public self-signup (READ_ONLY)
 router.post('/login',   ctrl.login);
 router.post('/refresh', ctrl.refresh);
 router.post('/set-password',   ctrl.setPassword);    // complete portal account setup via token
@@ -20,6 +21,7 @@ router.get   ('/it-staff',          authenticate, authorize('read'), ctrl.listIT
 
 // IT_ADMIN — user management
 router.post  ('/invite',            authenticate, authorize('manage_users'), ctrl.inviteEmployee);
+router.post  ('/staff',             authenticate, authorize('manage_users'), ctrl.promoteToStaff); // promote an employee to IT staff
 router.get   ('/users',             authenticate, authorize('manage_users'), ctrl.listUsers);
 router.post  ('/users',             authenticate, authorize('manage_users'), ctrl.createUser);
 router.patch ('/users/:id',         authenticate, authorize('manage_users'), ctrl.updateUser);

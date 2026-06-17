@@ -21,6 +21,41 @@ const hashToken = (raw) => crypto.createHash('sha256').update(raw).digest('hex')
 beforeEach(resetDb);
 afterAll(() => pool.end());
 
+describe('POST /api/auth/register (public self-signup)', () => {
+  it('creates an active READ_ONLY login + employee record, logs them in, and is reusable in /my', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'New Joiner', email: 'joiner@corp.test', password: 'Secret123!' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.accessToken).toEqual(expect.any(String));
+    expect(res.headers['set-cookie'].join()).toMatch(/refreshToken=/);
+
+    const { rows: [u] } = await pool.query('SELECT role, is_active FROM users WHERE email=$1', ['joiner@corp.test']);
+    expect(u).toMatchObject({ role: 'READ_ONLY', is_active: true });
+    const { rows: [e] } = await pool.query('SELECT status FROM employees WHERE email=$1 AND deleted_at IS NULL', ['joiner@corp.test']);
+    expect(e).toMatchObject({ status: 'ACTIVE' });
+  });
+
+  it('rejects a duplicate email (409)', async () => {
+    await createUser({ email: 'taken@corp.test', password: 'Secret123!' });
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'Dup', email: 'taken@corp.test', password: 'Secret123!' });
+    expect(res.status).toBe(409);
+  });
+
+  it('rejects a short password (400)', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'Shorty', email: 'shorty@corp.test', password: '123' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a malformed email (400)', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'Bad', email: 'not-an-email', password: 'Secret123!' });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('POST /api/auth/login (FR-AUTH-01, FR-AUTH-02)', () => {
   it('returns an access token and sets an HTTP-only refresh cookie for valid credentials', async () => {
     const user = await createUser({ email: 'admin@it.local', password: 'Secret123!' });
@@ -309,5 +344,91 @@ describe('Deactivate user (FR-AUTH-03)', () => {
     const admin = await createUser({ role: 'IT_ADMIN' });
     const res = await request(app).delete(`/api/auth/users/${admin.id}`).set('Authorization', `Bearer ${tokenFor(admin)}`);
     expect(res.status).toBe(400);
+  });
+});
+
+describe('Promote employee to IT staff (POST /api/auth/staff)', () => {
+  async function makeEmployee(email = `emp-${Math.random().toString(36).slice(2)}@corp.test`) {
+    const { rows: [e] } = await pool.query(
+      `INSERT INTO employees (full_name, email) VALUES ($1,$2) RETURNING *`,
+      ['Pat Employee', email]
+    );
+    return e;
+  }
+
+  it('creates an inactive login with a setup token for an employee who has no login yet', async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    const emp = await makeEmployee('newstaff@corp.test');
+
+    const res = await request(app).post('/api/auth/staff')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ employee_id: emp.id, role: 'IT_MANAGER' });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ ok: true, email: 'newstaff@corp.test', role: 'IT_MANAGER', invited: true });
+
+    const { rows: [u] } = await pool.query('SELECT role, is_active, setup_token_hash FROM users WHERE email=$1', ['newstaff@corp.test']);
+    expect(u.role).toBe('IT_MANAGER');
+    expect(u.is_active).toBe(false);          // inactive until they set a password
+    expect(u.setup_token_hash).not.toBeNull(); // a one-time setup link was issued
+  });
+
+  it('promotes an already-active login in place without resetting it', async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    // An employee who already has an active READ_ONLY portal login.
+    const emp = await makeEmployee('active@corp.test');
+    await createUser({ email: 'active@corp.test', password: 'Secret123!', role: 'READ_ONLY', is_active: true });
+
+    const res = await request(app).post('/api/auth/staff')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ employee_id: emp.id, role: 'IT_ADMIN' });
+
+    expect(res.status).toBe(201);
+    // Role moved READ_ONLY -> IT_ADMIN, so they get a heads-up email (notified), no setup link.
+    expect(res.body).toMatchObject({ role: 'IT_ADMIN', invited: false, notified: true });
+
+    const { rows: [u] } = await pool.query('SELECT role, is_active, setup_token_hash FROM users WHERE email=$1', ['active@corp.test']);
+    expect(u.role).toBe('IT_ADMIN');
+    expect(u.is_active).toBe(true);            // stays active — not locked out
+    expect(u.setup_token_hash).toBeNull();     // no setup link forced
+  });
+
+  it('does not notify when the active login already has that role', async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    const emp = await makeEmployee('already-mgr@corp.test');
+    await createUser({ email: 'already-mgr@corp.test', password: 'Secret123!', role: 'IT_MANAGER', is_active: true });
+
+    const res = await request(app).post('/api/auth/staff')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ employee_id: emp.id, role: 'IT_MANAGER' });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ role: 'IT_MANAGER', invited: false, notified: false });
+  });
+
+  it('rejects a non-IT role', async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    const emp = await makeEmployee();
+    const res = await request(app).post('/api/auth/staff')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ employee_id: emp.id, role: 'READ_ONLY' });
+    expect(res.status).toBe(400);
+  });
+
+  it('404s for an unknown employee', async () => {
+    const admin = await createUser({ role: 'IT_ADMIN' });
+    const res = await request(app).post('/api/auth/staff')
+      .set('Authorization', `Bearer ${tokenFor(admin)}`)
+      .send({ employee_id: '00000000-0000-0000-0000-000000000000', role: 'IT_MANAGER' });
+    expect(res.status).toBe(404);
+  });
+
+  it('is restricted to user managers (IT_MANAGER cannot promote)', async () => {
+    const manager = await createUser({ role: 'IT_MANAGER' });
+    const emp = await makeEmployee();
+    const res = await request(app).post('/api/auth/staff')
+      .set('Authorization', `Bearer ${tokenFor(manager)}`)
+      .send({ employee_id: emp.id, role: 'IT_MANAGER' });
+    expect(res.status).toBe(403);
   });
 });

@@ -24,9 +24,14 @@ export default function LandingPage() {
         <div className="landing-brand">
           <img src={murzilliLogo} alt="Murzilli Consulting" className="landing-brand-logo" />
         </div>
-        <Link to="/login" className="landing-btn landing-btn-light">
-          <i className="ti ti-login" /> Sign in
-        </Link>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <Link to="/signup" className="landing-btn landing-btn-ghost">
+            <i className="ti ti-user-plus" /> Sign up
+          </Link>
+          <Link to="/login" className="landing-btn landing-btn-light">
+            <i className="ti ti-login" /> Sign in
+          </Link>
+        </div>
       </header>
 
       {/* Hero */}
@@ -42,14 +47,14 @@ export default function LandingPage() {
           auditable command center for your IT team.
         </p>
         <div className="landing-cta">
-          <Link to="/login" className="landing-btn landing-btn-primary">
-            <i className="ti ti-login" /> Sign in to continue
+          <Link to="/signup" className="landing-btn landing-btn-primary">
+            <i className="ti ti-user-plus" /> Create your account
           </Link>
-          <a href="#features" className="landing-btn landing-btn-ghost">
-            Explore features <i className="ti ti-arrow-down" />
-          </a>
+          <Link to="/login" className="landing-btn landing-btn-ghost">
+            <i className="ti ti-login" /> Sign in
+          </Link>
         </div>
-        <p className="landing-note">Access is restricted to authorised staff.</p>
+        <p className="landing-note">Create an account to access your devices, tools and support.</p>
       </section>
 
       {/* Features */}

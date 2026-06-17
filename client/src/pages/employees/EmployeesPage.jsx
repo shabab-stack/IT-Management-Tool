@@ -16,10 +16,11 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const DEPARTMENTS = ['Engineering', 'Design', 'Product', 'Marketing', 'Sales', 'Operations', 'Finance', 'IT', 'HR', 'Legal'];
 const LOCATIONS   = ['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'];
 const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Engineering', job_title: '', start_date: '', work_location: '', tool_ids: [] };
+// Activation and offboarding are Lifecycle actions (they record lifecycle events):
+// onboarding sets a new hire ACTIVE, offboarding archives them. From this list the
+// only manual status change is deactivating an active employee.
 const STATUS_OPTIONS = [
-  { value: 'ACTIVE',     icon: 'ti-circle-check' },
   { value: 'INACTIVE',   icon: 'ti-circle-pause' },
-  { value: 'OFFBOARDED', icon: 'ti-circle-x' },
 ];
 
 export default function EmployeesPage() {
@@ -172,23 +173,18 @@ export default function EmployeesPage() {
   }
 
   // Inline status change from the table (without opening the edit modal).
-  // Setting OFFBOARDED performs the full offboard (archive + return devices),
-  // so the person moves to the Offboarded view — matching the Delete action.
+  // Active ⇄ Inactive only. Offboarding lives in Lifecycle (it records lifecycle
+  // events and returns devices) — it's intentionally not available from here.
   async function handleStatusChange(emp, status) {
     if (status === emp.status) return;
-    const offboarding = status === 'OFFBOARDED';
     const ok = await confirm({
-      title: offboarding ? 'Offboard employee' : 'Change status',
-      message: offboarding
-        ? `Offboard ${emp.full_name}? This archives them and returns any assigned devices to the available pool.`
-        : `Change ${emp.full_name}'s status to ${status}?`,
-      confirmLabel: offboarding ? 'Offboard' : `Set ${status}`,
-      danger: offboarding,
+      title: 'Change status',
+      message: `Change ${emp.full_name}'s status to ${status}?`,
+      confirmLabel: `Set ${status}`,
     });
     if (!ok) return;
     try {
-      if (offboarding) await api.remove(emp.id);          // soft-delete + release devices → Offboarded view
-      else             await api.update(emp.id, { status });
+      await api.update(emp.id, { status });
       reload(); reloadOffboarded();
     } catch (e) { alert(e.message); }
   }
@@ -255,7 +251,6 @@ export default function EmployeesPage() {
             <col style={{ width: '10%' }} />
             <col style={{ width: '15%' }} />
             <col />
-            <col style={{ width: '52px' }} />
           </colgroup>
           <thead>
             <tr>
@@ -275,12 +270,11 @@ export default function EmployeesPage() {
                     : <i className="ti ti-arrows-sort" style={{ marginLeft: 4, fontSize: 10, opacity: 0.4 }} />}
                 </th>
               ))}
-              <th className="th-actions"></th>
             </tr>
           </thead>
           <tbody className='tb-body'>
-            {viewLoading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
-            {!viewLoading && sorted.length === 0 && <tr><td colSpan={8} className="empty-row">{showOffboarded ? 'No offboarded employees.' : 'No employees found.'}</td></tr>}
+            {viewLoading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
+            {!viewLoading && sorted.length === 0 && <tr><td colSpan={7} className="empty-row">{showOffboarded ? 'No offboarded employees.' : 'No employees found.'}</td></tr>}
             {sorted.map(emp => (
               <tr key={emp.id}
                 onClick={() => { if (!showOffboarded) navigate(`/employees/${emp.id}`); }}
@@ -300,7 +294,7 @@ export default function EmployeesPage() {
                 <td>{emp.job_title ?? '—'}</td>
                 <td>
                   {emp.work_location
-                    ? <span className="chip"><i className="ti ti-map-pin" style={{ fontSize: 10 }} /> {emp.work_location}</span>
+                    ? <span className="chip"><i className={`ti ${emp.work_location === 'Remote' ? 'ti-home' : 'ti-map-pin'}`} style={{ fontSize: 10 }} /> {emp.work_location}</span>
                     : <span style={{ color: 'var(--text2)' }}>—</span>}
                 </td>
                 <td>
@@ -323,29 +317,18 @@ export default function EmployeesPage() {
                   })()}
                 </td>
                 <td onClick={e => e.stopPropagation()}>
-                  {showOffboarded
-                    ? <Badge value={emp.status} />
-                    : <ActionMenu
+                  {(() => {
+                    // INACTIVE → ACTIVE happens by onboarding in Lifecycle, so the only
+                    // inline option is deactivating an active employee. No option → plain badge.
+                    const opts = showOffboarded ? [] : STATUS_OPTIONS.filter(s => s.value !== emp.status);
+                    if (opts.length === 0) return <Badge value={emp.status} />;
+                    return (
+                      <ActionMenu
                         trigger={<span style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Badge value={emp.status} /><i className="ti ti-chevron-down" style={{ fontSize: 11, color: 'var(--text2)' }} /></span>}
-                        items={STATUS_OPTIONS.filter(s => s.value !== emp.status).map(s => ({
-                          label: `Set ${s.value}`,
-                          icon: s.icon,
-                          danger: s.value === 'OFFBOARDED',
-                          onClick: () => handleStatusChange(emp, s.value),
-                        }))}
-                      />}
-                </td>
-                <td className="td-actions" onClick={e => e.stopPropagation()}>
-                  {!showOffboarded && (
-                    <ActionMenu items={[
-                      { label: 'Devices',  icon: 'ti-qrcode',      onClick: () => openDevices(emp) },
-                      { label: 'History',  icon: 'ti-history',     onClick: () => openHistory(emp) },
-                      { label: 'Invite to portal', icon: 'ti-mail-forward', onClick: () => handleInvite(emp) },
-                      { label: 'Edit',     icon: 'ti-pencil',      onClick: () => openEdit(emp) },
-                      { divider: true },
-                      { label: 'Delete',   icon: 'ti-trash',       onClick: () => openDelete(emp), danger: true },
-                    ]} />
-                  )}
+                        items={opts.map(s => ({ label: `Set ${s.value}`, icon: s.icon, onClick: () => handleStatusChange(emp, s.value) }))}
+                      />
+                    );
+                  })()}
                 </td>
               </tr>
             ))}

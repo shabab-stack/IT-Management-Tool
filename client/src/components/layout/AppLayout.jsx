@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
+import { useConfirm } from '../common/ConfirmProvider.jsx';
 import * as self from '../../api/self.js';
 import * as dashboardApi from '../../api/dashboard.js';
 import murzilliLogo from '../../assets/murzilli-logo.svg';
@@ -11,23 +12,38 @@ const seenKey = (scope, uid) => `notifSeen:${scope}:${uid ?? 'anon'}`;
 const getSeen = (scope, uid) => Number(localStorage.getItem(seenKey(scope, uid)) || 0);
 const setSeen = (scope, uid, n) => { try { localStorage.setItem(seenKey(scope, uid), String(n)); } catch { /* ignore */ } };
 
+// Bell notifications are derived (no server-side read flag), so we track "seen" by item
+// identity in localStorage. The badge then counts only items NEW since the bell was last
+// opened — e.g. 6 arrive, you open (all seen), 1 more arrives → badge shows 1, not 7.
+const bellSeenKey = (uid) => `notifSeenItems:${uid ?? 'anon'}`;
+const itemKey = (n) => `${n.type}:${n.ticket_id ?? n.request_id ?? n.asset_id ?? n.at ?? ''}`;
+const loadSeenItems = (uid) => { try { return new Set(JSON.parse(localStorage.getItem(bellSeenKey(uid)) || '[]')); } catch { return new Set(); } };
+const saveSeenItems = (uid, set) => { try { localStorage.setItem(bellSeenKey(uid), JSON.stringify([...set])); } catch { /* ignore */ } };
+
 function NotificationBell() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [data, setData]   = useState({ count: 0, items: [] });
-  const [seen, setSeenState] = useState(0);
+  const [seenItems, setSeenItems] = useState(() => loadSeenItems(user?.id));
   const [open, setOpen]   = useState(false);
   const ref = useRef(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
 
-  useEffect(() => { setSeenState(getSeen('bell', user?.id)); }, [user?.id]);
+  useEffect(() => { setSeenItems(loadSeenItems(user?.id)); }, [user?.id]);
 
+  const reload = useCallback(async () => {
+    try { const d = await self.getNotifications(); setData(d); return d; } catch { return null; }
+  }, []);
+
+  // Poll often enough that new notifications appear without a page refresh.
   useEffect(() => {
     let alive = true;
     async function load() { try { const d = await self.getNotifications(); if (alive) setData(d); } catch { /* ignore */ } }
     load();
-    const id = setInterval(load, 60000); // refresh each minute
+    const id = setInterval(load, 20000);
     return () => { alive = false; clearInterval(id); };
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     function onClick(e) { if (!ref.current?.contains(e.target)) setOpen(false); }
@@ -35,22 +51,29 @@ function NotificationBell() {
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
-  // Opening the panel = the user has checked their notifications → mark as seen.
+  // Mark every currently-shown notification as seen (and prune keys that no longer exist).
+  const markAllSeen = useCallback((items) => {
+    const next = new Set((items ?? []).map(itemKey));
+    saveSeenItems(user?.id, next);
+    setSeenItems(next);
+  }, [user?.id]);
+
+  // Opening the panel = the user has checked their notifications. Fetch the latest first
+  // so nothing that arrived since the last poll is missed, then clear the unread badge.
   function togglePanel() {
-    setOpen(o => {
-      if (!o) { setSeen('bell', user?.id, data.count); setSeenState(data.count); }
-      return !o;
-    });
+    const next = !open;
+    setOpen(next);
+    if (next) reload().then(d => markAllSeen((d ?? dataRef.current).items));
   }
 
-  const showBadge = data.count > 0 && data.count > seen;
+  const unreadCount = (data.items ?? []).filter(n => !seenItems.has(itemKey(n))).length;
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <button className="bell-btn" onClick={togglePanel} title="Notifications" aria-label="Notifications">
         <i className="ti ti-bell" aria-hidden="true" />
-        {showBadge && (
-          <span className="bell-badge">{data.count}</span>
+        {unreadCount > 0 && (
+          <span className="bell-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
         )}
       </button>
       {open && (
@@ -58,13 +81,22 @@ function NotificationBell() {
           <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 12, fontWeight: 700 }}>Notifications</div>
           {data.items.length === 0
             ? <div style={{ padding: '18px 14px', fontSize: 12, color: 'var(--text2)', textAlign: 'center' }}>You’re all caught up.</div>
-            : data.items.map((n, i) => (
-                <button key={i} onClick={() => { setOpen(false); navigate('/my'); }}
-                  style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: n.type === 'approval_request' ? '#faf5ff' : 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
-                  <i className={`ti ${n.type === 'ticket_reply' ? 'ti-message-dots' : n.type === 'approval_request' ? 'ti-shield-check' : 'ti-shield-exclamation'}`} style={{ color: n.type === 'approval_request' ? '#7c3aed' : 'var(--primary)', fontSize: 15, marginTop: 1 }} />
-                  <span style={{ fontSize: 12, color: 'var(--text1)', lineHeight: 1.4 }}>{n.text}</span>
-                </button>
-              ))}
+            : data.items.map((n, i) => {
+                const dest = n.type === 'ticket_reply' ? '/my/tickets'
+                  : n.type === 'request_decision' ? '/my/requests'
+                  : '/my';
+                const icon = n.type === 'ticket_reply' ? 'ti-message-dots'
+                  : n.type === 'approval_request' ? 'ti-shield-check'
+                  : n.type === 'request_decision' ? 'ti-package-import'
+                  : 'ti-shield-exclamation';
+                return (
+                  <button key={i} onClick={() => { setOpen(false); navigate(dest); }}
+                    style={{ display: 'flex', gap: 9, alignItems: 'flex-start', width: '100%', background: n.type === 'approval_request' ? '#faf5ff' : 'none', border: 'none', borderBottom: '1px solid var(--border)', padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
+                    <i className={`ti ${icon}`} style={{ color: n.type === 'approval_request' ? '#7c3aed' : 'var(--primary)', fontSize: 15, marginTop: 1 }} />
+                    <span style={{ fontSize: 12, color: 'var(--text1)', lineHeight: 1.4 }}>{n.text}</span>
+                  </button>
+                );
+              })}
         </div>
       )}
     </div>
@@ -145,22 +177,28 @@ const PANEL_META = {
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const location = useLocation();
 
+  // READ_ONLY logins are employees only. IT staff (admin/manager) are employees too,
+  // so they can drop into their personal self-service portal at /my and switch back.
+  // The sidebar follows the route: under /my we show the employee nav for everyone.
   const isEmployee = user?.role === 'READ_ONLY';
-  const navSections = isEmployee ? EMPLOYEE_NAV_SECTIONS : NAV_SECTIONS;
+  const inPortal = location.pathname.startsWith('/my');
+  const showEmployeeNav = isEmployee || inPortal;
+  const navSections = showEmployeeNav ? EMPLOYEE_NAV_SECTIONS : NAV_SECTIONS;
 
   const [badges, setBadges] = useState({});
   useEffect(() => {
     let alive = true;
     async function loadBadges() {
       try {
-        const counts = isEmployee
+        const counts = showEmployeeNav
           ? await self.getBadgeCounts()
           : await dashboardApi.getBadgeCounts();
         if (!alive) return;
-        if (isEmployee) {
+        if (showEmployeeNav) {
           setBadges({ '/my/tickets': counts.tickets, '/my/requests': counts.requests });
         } else {
           setBadges({ '/tickets': counts.tickets, '/equipment-requests': counts.requests });
@@ -170,12 +208,12 @@ export default function AppLayout() {
     loadBadges();
     const id = setInterval(loadBadges, 60000);
     return () => { alive = false; clearInterval(id); };
-  }, [isEmployee]);
+  }, [showEmployeeNav]);
 
   // For employees, visiting a tab marks its notifications as seen so the badge clears.
   const [, bumpSeen] = useState(0);
   useEffect(() => {
-    if (!isEmployee) return;
+    if (!showEmployeeNav) return;
     let changed = false;
     Object.keys(badges).forEach(route => {
       const onRoute = location.pathname === route || location.pathname.startsWith(route + '/');
@@ -207,7 +245,7 @@ export default function AppLayout() {
       {/* ── Sidebar ── */}
       <nav className="sidebar">
         <div className="sidebar-logo">
-          <Link to="/dashboard" className="brand-link" aria-label="Go to dashboard">
+          <Link to={showEmployeeNav ? '/my' : '/dashboard'} className="brand-link" aria-label="Go to home">
             <img src={murzilliLogo} alt="Murzilli Consulting" className="brand-logo" />
           </Link>
         </div>
@@ -218,7 +256,7 @@ export default function AppLayout() {
             {section.items.map(item => {
               const count = badges[item.to] || 0;
               // Employees: only show the badge for counts they haven't seen yet.
-              const showBadge = count > 0 && (!isEmployee || count > getSeen(item.to, user?.id));
+              const showBadge = count > 0 && (!showEmployeeNav || count > getSeen(item.to, user?.id));
               return (
                 <NavLink
                   key={item.to}
@@ -235,7 +273,7 @@ export default function AppLayout() {
           </div>
         ))}
 
-        {user?.role === 'IT_ADMIN' && (
+        {user?.role === 'IT_ADMIN' && !showEmployeeNav && (
           <div className="nav-section">
             <div className="nav-label">Admin</div>
             <NavLink
@@ -249,6 +287,28 @@ export default function AppLayout() {
         )}
 
         <div className="sidebar-footer">
+          {/* IT staff are employees too — let them hop into their personal self-service
+              workspace (request equipment, own tickets/devices) and back to the console. */}
+          {!isEmployee && (
+            <button
+              className="view-switch-btn"
+              onClick={async () => {
+                const toPortal = !inPortal;
+                const ok = await confirm({
+                  title: toPortal ? 'Switch to My Workspace?' : 'Back to Admin Console?',
+                  message: toPortal
+                    ? 'You’ll leave the IT admin console and open your personal employee workspace (your devices, tools, tickets and requests).'
+                    : 'You’ll leave your personal workspace and return to the IT admin console.',
+                  confirmLabel: toPortal ? 'Switch to My Workspace' : 'Back to Admin Console',
+                });
+                if (ok) navigate(toPortal ? '/my' : '/dashboard');
+              }}
+              title={inPortal ? 'Return to the IT admin console' : 'Open your personal employee workspace'}
+            >
+              <i className={`ti ${inPortal ? 'ti-arrow-back-up' : 'ti-user'}`} />
+              {inPortal ? 'Back to Admin Console' : 'Switch to My Workspace'}
+            </button>
+          )}
           <NavLink to="/profile" className="user-card" style={{ textDecoration: 'none', display: 'flex', cursor: 'pointer' }}>
             <div className="user-av">{initials}</div>
             <div className="user-info">
@@ -270,7 +330,10 @@ export default function AppLayout() {
             <div className="topbar-sub">{meta.sub}</div>
           </div>
           <div className="topbar-right">
-            <NotificationBell />
+            {/* Notifications are personal (your devices, tickets, requests), so the bell
+                only belongs in the employee/workspace view. In the admin console it's
+                hidden — switch to My Workspace to see personal alerts. */}
+            {showEmployeeNav && <NotificationBell />}
           </div>
         </div>
         <div className="content">

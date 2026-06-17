@@ -64,6 +64,8 @@ export default function LifecyclePage() {
   const availableAssets = (assets ?? []).filter(a => a.status === 'AVAILABLE');
   const activeTools     = (tools ?? []).filter(t => !t.is_deprecated);
   const activeEmps      = (employees ?? []).filter(e => e.status === 'ACTIVE');
+  // New hires are created INACTIVE — these are the ones to onboard (onboarding activates them).
+  const onboardableEmps = (employees ?? []).filter(e => e.status === 'INACTIVE');
 
   const LIFECYCLE_STEPS = [
     { n: '01', title: 'Procure & Register',   desc: 'Create asset ID, vendor record, purchase cost, warranty and expected lifecycle.' },
@@ -237,9 +239,14 @@ export default function LifecyclePage() {
             <div className="form-group">
               <label>Employee *</label>
               <select value={empId} onChange={e => { setEmpId(e.target.value); setAssetIds([]); setToolIds([]); }}>
-                <option value="">Select active employee…</option>
-                {activeEmps.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
+                <option value="">Select a new hire…</option>
+                {onboardableEmps.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>
+              {onboardableEmps.length === 0 && (
+                <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6 }}>
+                  No employees awaiting onboarding. Add an employee first — new hires start inactive until onboarded.
+                </p>
+              )}
             </div>
             {(() => {
               const empDevices = empId ? (assets ?? []).filter(a => a.assigned_to === empId && a.status !== 'RETIRED') : [];

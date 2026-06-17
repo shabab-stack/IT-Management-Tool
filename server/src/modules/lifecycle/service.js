@@ -41,6 +41,9 @@ export async function onboard({ employee_id, asset_ids = [], tool_ids = [] }, ac
     );
   }
 
+  // Onboarding activates the employee (new hires are created INACTIVE).
+  await pool.query(`UPDATE employees SET status='ACTIVE', updated_at=NOW() WHERE id=$1`, [employee_id]);
+
   await appendEvent(employee_id, 'ONBOARDING_COMPLETE', { asset_ids, tool_ids }, actorId);
   return { ok: true };
 }
@@ -54,9 +57,28 @@ export async function offboard({ employee_id }, actorId) {
   // Revoke M365 licenses
   await pool.query(`UPDATE m365_licenses SET revoked_at=NOW() WHERE employee_id=$1 AND revoked_at IS NULL`, [employee_id]);
 
+  // Remove M365 group memberships and shared-mailbox permissions
+  // (both live in m365_group_members; SHARED_MAILBOX groups = mailbox access).
+  await pool.query(`UPDATE m365_group_members SET removed_at=NOW() WHERE employee_id=$1 AND removed_at IS NULL`, [employee_id]);
+
   // Unassign assets
   await pool.query(`UPDATE assets SET assigned_to=NULL, status='AVAILABLE', updated_at=NOW() WHERE assigned_to=$1`, [employee_id]);
   await pool.query(`UPDATE asset_assignments SET unassigned_at=NOW() WHERE employee_id=$1 AND unassigned_at IS NULL`, [employee_id]);
+
+  // Deactivate the matching IT staff login (if this person could sign in here).
+  // users <-> employees are linked only by their unique email, so match on that.
+  const { rows: [deactivated] } = await pool.query(
+    `UPDATE users u
+        SET is_active=FALSE, updated_at=NOW()
+       FROM employees e
+      WHERE e.id=$1 AND u.email=e.email AND u.is_active=TRUE
+      RETURNING u.id`,
+    [employee_id]
+  );
+  // Revoke their refresh tokens so any active session can't be silently renewed
+  if (deactivated) {
+    await pool.query(`UPDATE refresh_tokens SET revoked=TRUE WHERE user_id=$1 AND revoked=FALSE`, [deactivated.id]);
+  }
 
   // Soft-delete employee
   await pool.query(`UPDATE employees SET deleted_at=NOW(), status='OFFBOARDED', updated_at=NOW() WHERE id=$1`, [employee_id]);

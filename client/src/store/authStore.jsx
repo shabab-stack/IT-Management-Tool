@@ -57,6 +57,14 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
+  const register = useCallback(async (data) => {
+    const { accessToken } = await authApi.register(data);
+    sessionStorage.setItem('accessToken', accessToken);
+    const me = await authApi.me();
+    setUser(me);
+    return me;
+  }, []);
+
   const logout = doLogout;
 
   const refreshSession = useCallback(async () => {
@@ -74,7 +82,7 @@ export function AuthProvider({ children }) {
   if (initialising) return null;
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, refreshSession }}>
+    <AuthContext.Provider value={{ user, login, register, logout, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

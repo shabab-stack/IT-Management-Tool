@@ -164,6 +164,65 @@ describe('Asset lifecycle (FR-ASSET-03/06)', () => {
   });
 });
 
+describe('Asset repair', () => {
+  it('sends an assigned asset to repair (releases the holder, closes the assignment) and back', async () => {
+    const asset = await createAsset();
+    const emp = await createEmployee();
+    await request(app).patch(`/api/assets/${asset.id}/assign`).set(...bearer(adminToken)).send({ employeeId: emp.id });
+
+    const toRepair = await request(app).patch(`/api/assets/${asset.id}/repair`).set(...bearer(adminToken));
+    expect(toRepair.status).toBe(200);
+    expect(toRepair.body.status).toBe('REPAIR');
+    expect(toRepair.body.assigned_to).toBeNull();
+    const { rows: open } = await pool.query(`SELECT * FROM asset_assignments WHERE asset_id=$1 AND unassigned_at IS NULL`, [asset.id]);
+    expect(open).toHaveLength(0); // assignment was closed
+
+    const back = await request(app).patch(`/api/assets/${asset.id}/repair/return`).set(...bearer(adminToken));
+    expect(back.status).toBe(200);
+    expect(back.body.status).toBe('AVAILABLE');
+  });
+
+  it('cannot send a retired asset for repair', async () => {
+    const asset = await createAsset();
+    await request(app).patch(`/api/assets/${asset.id}/retire`).set(...bearer(adminToken));
+    const res = await request(app).patch(`/api/assets/${asset.id}/repair`).set(...bearer(adminToken));
+    expect(res.status).toBe(400);
+  });
+
+  it('returning an asset that is not in repair is rejected', async () => {
+    const asset = await createAsset();
+    const res = await request(app).patch(`/api/assets/${asset.id}/repair/return`).set(...bearer(adminToken));
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('Asset custody history', () => {
+  it('returns every assignment newest-first with the current holder open', async () => {
+    const asset = await createAsset();
+    const first = await createEmployee();
+    const second = await createEmployee();
+
+    await request(app).patch(`/api/assets/${asset.id}/assign`).set(...bearer(adminToken)).send({ employeeId: first.id });
+    await request(app).patch(`/api/assets/${asset.id}/assign`).set(...bearer(adminToken)).send({ employeeId: second.id });
+
+    const res = await request(app).get(`/api/assets/${asset.id}/history`).set(...bearer(adminToken));
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    // newest first: the current holder, still open
+    expect(res.body[0].employee_id).toBe(second.id);
+    expect(res.body[0].employee_name).toBe(second.full_name);
+    expect(res.body[0].unassigned_at).toBeNull();
+    // the prior holder's record was closed
+    expect(res.body[1].employee_id).toBe(first.id);
+    expect(res.body[1].unassigned_at).not.toBeNull();
+  });
+
+  it('404s for a missing asset', async () => {
+    const res = await request(app).get('/api/assets/00000000-0000-0000-0000-000000000000/history').set(...bearer(adminToken));
+    expect(res.status).toBe(404);
+  });
+});
+
 describe('Cost-by-location report (FR-ASSET-07)', () => {
   it('sums purchase_cost grouped by location', async () => {
     await createAsset({ serial_number: 'L1', location: 'London', purchase_cost: 1000 });

@@ -12,6 +12,23 @@ export async function getById(id) {
   return rows[0];
 }
 
+/** Full custody trail for an asset: every assignment, newest first. */
+export async function history(assetId) {
+  await getById(assetId); // 404 if the asset doesn't exist
+  const { rows } = await pool.query(
+    `SELECT aa.id, aa.employee_id, aa.assigned_at, aa.unassigned_at, aa.acknowledged_at, aa.note,
+            e.full_name   AS employee_name,
+            e.department  AS employee_department,
+            e.email       AS employee_email
+       FROM asset_assignments aa
+       LEFT JOIN employees e ON e.id = aa.employee_id
+      WHERE aa.asset_id = $1
+      ORDER BY aa.assigned_at DESC`,
+    [assetId]
+  );
+  return rows;
+}
+
 export async function create(data) {
   const { name, asset_type, subcategory, serial_number, model, condition, location, purchase_date, purchase_cost, warranty_expires_at, purchased_by } = data;
   const { rows } = await pool.query(
@@ -116,6 +133,36 @@ export async function restore(id, actorId) {
   // Comes back into the available pool, unassigned
   const { rows } = await pool.query(
     `UPDATE assets SET status='AVAILABLE', retired_at=NULL, assigned_to=NULL, updated_at=NOW() WHERE id=$1 RETURNING *`,
+    [id]
+  );
+  return rows[0];
+}
+
+// Send an asset for repair. It comes out of service: released from its holder
+// (the active assignment is closed) and parked in REPAIR until it returns.
+export async function repair(id, actorId) {
+  const before = await getById(id);
+  if (before.status === 'RETIRED') {
+    const e = new Error('Cannot send a retired asset for repair. Restore it first.'); e.status = 400; throw e;
+  }
+  if (before.assigned_to) {
+    await pool.query(`UPDATE asset_assignments SET unassigned_at=NOW() WHERE asset_id=$1 AND unassigned_at IS NULL`, [id]);
+  }
+  const { rows } = await pool.query(
+    `UPDATE assets SET status='REPAIR', assigned_to=NULL, updated_at=NOW() WHERE id=$1 RETURNING *`,
+    [id]
+  );
+  return rows[0];
+}
+
+// Bring a repaired asset back into the available pool.
+export async function returnFromRepair(id, actorId) {
+  const before = await getById(id);
+  if (before.status !== 'REPAIR') {
+    const e = new Error('Asset is not in repair.'); e.status = 400; throw e;
+  }
+  const { rows } = await pool.query(
+    `UPDATE assets SET status='AVAILABLE', updated_at=NOW() WHERE id=$1 RETURNING *`,
     [id]
   );
   return rows[0];

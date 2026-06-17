@@ -107,6 +107,28 @@ export default function EmployeeProfilePage() {
 
   const recentTickets = (hist?.tickets ?? []).slice(0, 5);
 
+  // Merge device + tool assignments into one chronological log: each grant is an event,
+  // and each return/revoke is another, newest first — "at this time they got X, then Y…".
+  const assignmentLog = [
+    ...(hist?.assets ?? []).flatMap(a => [
+      { at: a.assigned_at,   kind: 'device', action: 'assigned', name: a.name, sub: a.asset_type },
+      ...(a.unassigned_at ? [{ at: a.unassigned_at, kind: 'device', action: 'returned', name: a.name, sub: a.asset_type }] : []),
+    ]),
+    ...(hist?.tools ?? []).flatMap(t => [
+      { at: t.assigned_at, kind: 'tool', action: 'granted', name: t.name },
+      ...(t.revoked_at ? [{ at: t.revoked_at, kind: 'tool', action: 'revoked', name: t.name }] : []),
+    ]),
+  ]
+    .filter(e => e.at)
+    .sort((x, y) => new Date(y.at) - new Date(x.at));
+
+  const LOG_META = {
+    assigned: { verb: 'Assigned device',      icon: 'ti-device-laptop',  color: 'var(--primary)' },
+    returned: { verb: 'Returned device',      icon: 'ti-arrow-back-up',  color: 'var(--text2)' },
+    granted:  { verb: 'Granted access to',    icon: 'ti-apps',           color: 'var(--primary)' },
+    revoked:  { verb: 'Revoked access to',    icon: 'ti-ban',            color: 'var(--text2)' },
+  };
+
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
 
@@ -146,7 +168,7 @@ export default function EmployeeProfilePage() {
             )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
               {emp.department && <span className="chip"><i className="ti ti-building" style={{ fontSize: 11 }} /> {emp.department}</span>}
-              {emp.work_location && <span className="chip"><i className="ti ti-map-pin" style={{ fontSize: 11 }} /> {emp.work_location}</span>}
+              {emp.work_location && <span className="chip"><i className={`ti ${emp.work_location === 'Remote' ? 'ti-home' : 'ti-map-pin'}`} style={{ fontSize: 11 }} /> {emp.work_location}</span>}
               {emp.start_date && <span className="chip"><i className="ti ti-calendar" style={{ fontSize: 11 }} /> Started {emp.start_date.slice(0, 10)}</span>}
             </div>
           </div>
@@ -244,6 +266,39 @@ export default function EmployeeProfilePage() {
               <Badge value={t.status} />
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Assignment log — chronological device + tool history */}
+      <div className="section">
+        <div className="section-header">
+          <i className="ti ti-history" style={{ color: 'var(--primary)', fontSize: 15 }} />
+          <div className="section-title">Assignment Log</div>
+          <div className="section-sub">Devices & tools over time</div>
+        </div>
+        <div style={{ padding: '8px 20px 18px' }}>
+          {assignmentLog.length === 0 ? (
+            <div style={{ color: 'var(--text2)', fontSize: 13, padding: '12px 0' }}>No device or tool assignments on record.</div>
+          ) : assignmentLog.map((e, i) => {
+            const m = LOG_META[e.action];
+            const fmt = new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+            const muted = e.action === 'returned' || e.action === 'revoked';
+            return (
+              <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '10px 0', borderBottom: i < assignmentLog.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                <div style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: muted ? 'var(--border)' : 'var(--primary)', color: muted ? 'var(--text2)' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <i className={`ti ${m.icon}`} style={{ fontSize: 14 }} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13 }}>
+                    <span style={{ color: 'var(--text2)' }}>{m.verb} </span>
+                    <span style={{ fontWeight: 700 }}>{e.name}</span>
+                    {e.sub && <span style={{ fontSize: 11, color: 'var(--text2)' }}> · {e.sub}</span>}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2, fontFamily: "'IBM Plex Mono',monospace" }}>{fmt}</div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
