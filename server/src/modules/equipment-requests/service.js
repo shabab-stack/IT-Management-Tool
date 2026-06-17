@@ -1,13 +1,42 @@
 import { pool } from '../../config/db.js';
 
+const kindForRole = (role) => (role === 'READ_ONLY' ? 'EMPLOYEE' : 'IT');
+
+/** Conversation thread for a request (employee ↔ IT). */
+export async function listMessages(requestId) {
+  const { rows } = await pool.query(
+    `SELECT m.*, u.full_name AS author_name
+       FROM equipment_request_messages m
+       LEFT JOIN users u ON u.id = m.author_id
+      WHERE m.request_id = $1
+      ORDER BY m.created_at`,
+    [requestId]
+  );
+  return rows;
+}
+
+/** Post a message on a request. `user` is the authenticated user (IT or employee portal account). */
+export async function addMessage(requestId, body, user) {
+  if (!body || !body.trim()) { const e = new Error('A message is required.'); e.status = 400; throw e; }
+  const { rows: [req] } = await pool.query('SELECT id FROM equipment_requests WHERE id=$1', [requestId]);
+  if (!req) { const e = new Error('Request not found'); e.status = 404; throw e; }
+  const { rows } = await pool.query(
+    `INSERT INTO equipment_request_messages (request_id, author_id, author_kind, body)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [requestId, user.id, kindForRole(user.role), body.trim()]
+  );
+  return rows[0];
+}
+
 export async function list() {
   const { rows } = await pool.query(
     `SELECT er.*,
-            e.full_name     AS employee_name,
-            e.department    AS employee_department,
-            e.email         AS employee_email,
-            u.full_name     AS reviewer_name,
-            mgr.full_name   AS manager_name
+            e.full_name      AS employee_name,
+            e.department     AS employee_department,
+            e.work_location  AS employee_location,
+            e.email          AS employee_email,
+            u.full_name      AS reviewer_name,
+            mgr.full_name    AS manager_name
        FROM equipment_requests er
        JOIN employees e ON e.id = er.employee_id
        LEFT JOIN users u ON u.id = er.reviewed_by

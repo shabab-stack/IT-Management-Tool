@@ -14,6 +14,9 @@ const CATEGORIES = ['Hardware', 'Software', 'Access', 'Network', 'Other'];
 
 const P_DOT = { CRITICAL: '#050505', HIGH: '#581b4e', MEDIUM: '#6f2863', LOW: '#9ca3af' };
 
+// An OPEN ticket that was previously closed shows as REOPENED (display only).
+const displayStatus = (t) => (t.status === 'OPEN' && t.closed_at) ? 'REOPENED' : t.status;
+
 // Per-user "seen" tracking so opening a ticket clears its "new" badge until newer messages arrive.
 const tSeenKey = (id, uid) => `ticketSeen:${id}:${uid ?? 'anon'}`;
 const getTicketSeen = (id, uid) => Number(localStorage.getItem(tSeenKey(id, uid)) ?? -1);
@@ -123,6 +126,7 @@ export default function TicketsPage() {
   }
 
   async function handleStatusFromDetail(status) {
+    if (status === selected.status) return;
     try {
       await api.update(selected.id, { status });
       setSelected(s => ({ ...s, status }));
@@ -140,8 +144,6 @@ export default function TicketsPage() {
     } catch (e) { alert(e.message); }
     finally { setSaving(false); }
   }
-
-  const slaBreached = (t) => t.sla_deadline && new Date(t.sla_deadline) < Date.now() && !['RESOLVED', 'CLOSED'].includes(t.status);
 
   return (
     <div>
@@ -194,14 +196,14 @@ export default function TicketsPage() {
         <table>
           <thead>
             <tr>
-              {['Title', 'Raised By', 'Priority', 'Status', 'Assigned To', 'Category', 'SLA', 'Created'].map(h => <th key={h}>{h}</th>)}
+              {['Title', 'Raised By', 'Priority', 'Status', 'Assigned To', 'Category', 'Created'].map(h => <th key={h}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={8} className="empty-row">No tickets found.</td></tr>}
+            {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
+            {!loading && filtered.length === 0 && <tr><td colSpan={7} className="empty-row">No tickets found.</td></tr>}
             {filtered.map(t => (
-              <tr key={t.id} style={{ cursor: 'pointer', ...(slaBreached(t) ? { background: 'rgba(88,27,78,.06)' } : {}) }} onClick={() => openDetail(t)}>
+              <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => openDetail(t)}>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: P_DOT[t.priority] ?? '#9ca3af', flexShrink: 0 }} />
@@ -215,7 +217,7 @@ export default function TicketsPage() {
                     : <span style={{ fontSize: 12, color: 'var(--text2)' }}>—</span>}
                 </td>
                 <td><Badge value={t.priority} /></td>
-                <td><Badge value={t.status} /></td>
+                <td><Badge value={displayStatus(t)} /></td>
                 <td>
                   {t.assignee_name
                     ? <span style={{ fontSize: 12, color: 'var(--text1)' }}>{t.assignee_name}</span>
@@ -223,9 +225,6 @@ export default function TicketsPage() {
                   }
                 </td>
                 <td>{t.category ?? '—'}</td>
-                <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: slaBreached(t) ? '#991b1b' : 'var(--text2)' }}>
-                  {t.sla_deadline ? new Date(t.sla_deadline).toLocaleDateString() : '—'}
-                </td>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>
                   {new Date(t.created_at).toLocaleDateString()}
                 </td>
@@ -287,13 +286,8 @@ export default function TicketsPage() {
           <div className="modal-body">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               <Badge value={selected.priority} />
-              <Badge value={selected.status} />
+              <Badge value={displayStatus(selected)} />
               {selected.category && <span className="chip">{selected.category}</span>}
-              {selected.sla_deadline && (
-                <span className="chip" style={slaBreached(selected) ? { color: '#991b1b', background: '#fee2e2' } : {}}>
-                  SLA: {new Date(selected.sla_deadline).toLocaleDateString()}
-                </span>
-              )}
             </div>
 
             {/* Reporter row */}

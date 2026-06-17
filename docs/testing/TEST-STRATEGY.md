@@ -20,8 +20,8 @@ Priority order:
    DB, exercised end-to-end. This is where most value is, because the riskiest
    logic (the RBAC matrix, audit logging, status machines) only emerges when the
    layers run together.
-2. **Service unit tests** — pure business rules with no/low DB coupling (SLA
-   clock, M365 risk score, lockout counter, retention windows).
+2. **Service unit tests** — pure business rules with no/low DB coupling (warranty
+   window, renewal reminders, M365 risk score, lockout counter, retention windows).
 3. **Client tests** — React component + a thin end-to-end happy-path layer. Added
    after the API is covered.
 
@@ -46,8 +46,12 @@ DB would mostly test our mocks.
 | Server test runner | **Jest 30** (ESM via `--experimental-vm-modules`) | Already in `devDependencies`; matches the project's native ESM |
 | HTTP assertions | **Supertest** | Drives the real Express app in-process, no port binding |
 | Test database | **Disposable Postgres 16** (`docker-compose.test.yml`) | Same engine as prod; ephemeral (tmpfs), isolated on port 5434 |
-| Client (planned) | **Vitest + React Testing Library** | Native Vite integration, fast |
+| Client (starter in place) | **Vitest + React Testing Library** | `cd client && npm test`; covers shared UI primitives so far |
 | E2E (planned) | **Playwright** | Cross-browser, good CI story |
+
+> **Running the server suite without Docker:** `cd server && npm run test:local`
+> runs against a local `it_management_test` Postgres as your OS superuser (auto-creates
+> the DB). Use `npm run test:int` when Docker is available (disposable DB).
 
 ## 4. Database strategy
 
@@ -127,7 +131,7 @@ implementation. To test a new module, copy its shape:
 |-------|--------|
 | Now | Auth + RBAC + audit-on-auth fully covered (done) |
 | Next | Every protected route has at least an authn(401)/authz(403)/happy(2xx) triple; state machines (asset, ticket) have transition tests |
-| Later | Business-rule unit tests (SLA, risk score, retention); client component + Playwright happy paths |
+| Later | Business-rule unit tests (warranty, renewal, risk score, retention); client component + Playwright happy paths |
 
 We track coverage qualitatively against the FR list in TEST-CASES.md rather than
 chasing a single line-coverage %, because a high % on thin SQL wrappers is

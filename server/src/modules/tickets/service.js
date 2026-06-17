@@ -1,6 +1,5 @@
 import { pool } from '../../config/db.js';
 import { sendMail, ticketReplyEmail } from '../../services/email.js';
-import { slaDeadline } from './sla.js';
 import { canTransition } from './status.js';
 
 function kindForRole(role) {
@@ -51,11 +50,10 @@ export async function messages(ticketId, user) {
 
 export async function create(data, user) {
   const { title, description, priority = 'MEDIUM', category, reporter_id, assignee_id } = data;
-  const deadline = slaDeadline(priority);
   const { rows } = await pool.query(
-    `INSERT INTO tickets (title, description, priority, category, reporter_id, assignee_id, sla_deadline)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [title, description, priority, category, reporter_id, assignee_id, deadline]
+    `INSERT INTO tickets (title, description, priority, category, reporter_id, assignee_id)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [title, description, priority, category, reporter_id, assignee_id]
   );
   return rows[0];
 }

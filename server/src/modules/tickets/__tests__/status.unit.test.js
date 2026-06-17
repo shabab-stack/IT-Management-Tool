@@ -25,9 +25,10 @@ describe('canTransition()', () => {
     expect(canTransition('OPEN', 'CLOSED')).toBe(false);
   });
 
-  it('treats CLOSED as terminal', () => {
-    expect(TRANSITIONS.CLOSED).toEqual([]);
-    expect(canTransition('CLOSED', 'OPEN')).toBe(false);
-    expect(canTransition('CLOSED', 'IN_PROGRESS')).toBe(false);
+  it('a CLOSED ticket can only be reopened to OPEN', () => {
+    expect(TRANSITIONS.CLOSED).toEqual(['OPEN']);
+    expect(canTransition('CLOSED', 'OPEN')).toBe(true);          // reopen
+    expect(canTransition('CLOSED', 'IN_PROGRESS')).toBe(false);  // not directly
+    expect(canTransition('CLOSED', 'PENDING')).toBe(false);
   });
 });

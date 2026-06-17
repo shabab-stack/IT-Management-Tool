@@ -94,7 +94,8 @@ export async function logout(rawToken, userId) {
 
 export async function listUsers() {
   const { rows } = await pool.query(
-    `SELECT id, email, full_name, role, is_active, failed_attempts, locked_until, created_at
+    `SELECT id, email, full_name, role, is_active, failed_attempts, locked_until, created_at,
+            (setup_token_hash IS NOT NULL AND is_active = FALSE) AS pending_setup
      FROM users ORDER BY created_at DESC`
   );
   return rows;
@@ -156,6 +157,63 @@ export async function inviteEmployee(employeeId) {
   }).catch(err => console.error('Invite email failed:', err.message));
 
   return { ok: true, email: emp.email };
+}
+
+const STAFF_ROLES = ['IT_ADMIN', 'IT_MANAGER'];
+
+/**
+ * Promote an existing employee to an IT staff login (IT_ADMIN / IT_MANAGER).
+ * IT staff are employees at baseline, so we derive the login from the employee
+ * record rather than re-typing name/email/password.
+ *   - No login yet (or an inactive, never-set-up one) → create/refresh it with the
+ *     chosen role, inactive, and email a one-time set-password link (invited:true).
+ *   - An active login already exists → just set the role in place (invited:false),
+ *     so we never lock out someone who already has a working account.
+ */
+export async function promoteToStaff({ employee_id, role }) {
+  if (!STAFF_ROLES.includes(role)) {
+    const e = new Error('role must be IT_ADMIN or IT_MANAGER'); e.status = 400; throw e;
+  }
+  const { rows: [emp] } = await pool.query(
+    `SELECT id, full_name, email FROM employees WHERE id=$1 AND deleted_at IS NULL`,
+    [employee_id]
+  );
+  if (!emp) { const e = new Error('Employee not found'); e.status = 404; throw e; }
+
+  const { rows: [existing] } = await pool.query(
+    `SELECT id, is_active FROM users WHERE email=$1`, [emp.email.toLowerCase()]
+  );
+
+  if (existing && existing.is_active) {
+    await pool.query(`UPDATE users SET role=$1, updated_at=NOW() WHERE id=$2`, [role, existing.id]);
+    return { ok: true, email: emp.email, full_name: emp.full_name, role, invited: false };
+  }
+
+  // No active login → (re)issue a setup invite carrying the chosen staff role.
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(rawToken);
+  const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const placeholder = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 12);
+  await pool.query(
+    `INSERT INTO users (email, password_hash, full_name, role, is_active, setup_token_hash, setup_token_expires)
+     VALUES ($1,$2,$3,$4,FALSE,$5,$6)
+     ON CONFLICT (email) DO UPDATE
+       SET role = EXCLUDED.role,
+           full_name = EXCLUDED.full_name,
+           setup_token_hash = EXCLUDED.setup_token_hash,
+           setup_token_expires = EXCLUDED.setup_token_expires`,
+    [emp.email.toLowerCase(), placeholder, emp.full_name, role, tokenHash, expires]
+  );
+
+  const { sendMail, inviteEmail } = await import('../../services/email.js');
+  const setupUrl = `${process.env.CLIENT_URL ?? 'http://localhost:5173'}/set-password?token=${rawToken}`;
+  await sendMail({
+    to: emp.email,
+    subject: 'Set up your IT staff account',
+    html: inviteEmail({ employee: emp, setupUrl }),
+  }).catch(err => console.error('Staff invite email failed:', err.message));
+
+  return { ok: true, email: emp.email, full_name: emp.full_name, role, invited: true };
 }
 
 /** Public: complete account setup by setting a password from a valid token. */

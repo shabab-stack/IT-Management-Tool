@@ -7,6 +7,7 @@ import { list as listTools } from '../../api/tools.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 export default function LifecyclePage() {
   const { data: events, loading, error, reload } = useAsync(api.listEvents);
@@ -14,11 +15,13 @@ export default function LifecyclePage() {
   const { data: assets }    = useAsync(listAssets);
   const { data: tools }     = useAsync(listTools);
 
+  const confirm = useConfirm();
   const [modal, setModal]         = useState(null);
   const [detail, setDetail]       = useState(null);
   const [empId, setEmpId]         = useState('');
   const [assetIds, setAssetIds]   = useState([]);
   const [toolIds, setToolIds]     = useState([]);
+  const [confirmText, setConfirmText] = useState('');   // type-to-confirm for offboard
   const [saving, setSaving]       = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -27,7 +30,7 @@ export default function LifecyclePage() {
   const parsePayload = (p) => p ? (typeof p === 'string' ? JSON.parse(p) : p) : {};
 
   function openOnboard()  { setEmpId(''); setAssetIds([]); setToolIds([]); setFormError(''); setModal('onboard'); }
-  function openOffboard() { setEmpId(''); setFormError(''); setModal('offboard'); }
+  function openOffboard() { setEmpId(''); setConfirmText(''); setFormError(''); setModal('offboard'); }
   function openDetail(e)  { setDetail(e); setModal('detail'); }
   function close() { setModal(null); setDetail(null); }
 
@@ -37,6 +40,13 @@ export default function LifecyclePage() {
 
   async function handleOnboard() {
     if (!empId) { setFormError('Select an employee.'); return; }
+    const emp = (employees ?? []).find(e => e.id === empId);
+    const ok = await confirm({
+      title: 'Confirm onboarding',
+      message: `Onboard ${emp?.full_name ?? 'this employee'} — assigning ${assetIds.length} device(s) and ${toolIds.length} tool(s)?`,
+      confirmLabel: 'Onboard',
+    });
+    if (!ok) return;
     setSaving(true); setFormError('');
     try { await api.onboard({ employee_id: empId, asset_ids: assetIds, tool_ids: toolIds }); reload(); close(); }
     catch (e) { setFormError(e.message); }
@@ -308,27 +318,94 @@ export default function LifecyclePage() {
         </Modal>
       )}
 
-      {modal === 'offboard' && (
-        <Modal title="Offboard Employee" onClose={close}>
+      {modal === 'offboard' && (() => {
+        const selEmp     = empId ? (employees ?? []).find(e => e.id === empId) : null;
+        const empDevices = empId ? (assets ?? []).filter(a => a.assigned_to === empId && a.status !== 'RETIRED') : [];
+        const empToolIds = (selEmp?.tool_ids ?? []).filter(Boolean);
+        const empTools   = empToolIds.map(id => toolMap[id]).filter(Boolean);
+        const nameOK     = selEmp && confirmText.trim().toLowerCase() === selEmp.full_name.trim().toLowerCase();
+        return (
+        <Modal title="Offboard Employee" onClose={close} icon={<i className="ti ti-user-minus" />}>
           <div className="modal-body">
-            <div className="field-error" style={{ marginBottom: 14, background: 'rgba(5,5,5,.06)', borderColor: 'rgba(5,5,5,.14)', color: 'var(--text1)' }}>
-              This will revoke all tool access, M365 licenses, unassign all assets, and mark the employee as offboarded.
+            <div className="field-error" style={{ marginBottom: 14 }}>
+              <strong>This cannot be undone.</strong> Offboarding revokes all tool access &amp; M365 licenses,
+              returns every assigned device to the available pool, disables sign-in, and archives the employee.
             </div>
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+
             <div className="form-group">
               <label>Employee *</label>
-              <select value={empId} onChange={e => setEmpId(e.target.value)}>
+              <select value={empId} onChange={e => { setEmpId(e.target.value); setConfirmText(''); }}>
                 <option value="">Select employee…</option>
                 {activeEmps.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>
             </div>
+
+            {selEmp && (
+              <>
+                {/* Who — make the target unmistakable */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--bg3)', border: '1px solid var(--border2)', borderRadius: 10, marginBottom: 14 }}>
+                  <div className="av" style={{ width: 40, height: 40, fontSize: 15 }}>{(selEmp.full_name?.[0] ?? '?').toUpperCase()}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text1)' }}>{selEmp.full_name}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text2)' }}>{selEmp.email}</div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                      {selEmp.department && <span className="chip" style={{ fontSize: 10 }}><i className="ti ti-building" style={{ fontSize: 10 }} /> {selEmp.department}</span>}
+                      {selEmp.work_location && <span className="chip" style={{ fontSize: 10 }}><i className="ti ti-map-pin" style={{ fontSize: 10 }} /> {selEmp.work_location}</span>}
+                      {selEmp.job_title && <span className="chip" style={{ fontSize: 10 }}>{selEmp.job_title}</span>}
+                    </div>
+                  </div>
+                </div>
+
+                {/* What will be removed */}
+                <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '.8px', marginBottom: 8 }}>What will be removed</div>
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text1)', marginBottom: 4 }}>
+                    <i className="ti ti-package" style={{ color: 'var(--primary)', marginRight: 6 }} />
+                    Devices returned to pool ({empDevices.length})
+                  </div>
+                  {empDevices.length === 0
+                    ? <div style={{ fontSize: 11, color: 'var(--text2)', marginLeft: 22, marginBottom: 8 }}>None assigned.</div>
+                    : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginLeft: 22, marginBottom: 8 }}>
+                        {empDevices.map(a => <span key={a.id} className="chip" style={{ fontSize: 10 }}>{a.name}{a.serial_number ? ` · ${a.serial_number}` : ''}</span>)}
+                      </div>}
+                  <div style={{ fontSize: 12, color: 'var(--text1)', marginBottom: 4 }}>
+                    <i className="ti ti-apps" style={{ color: 'var(--primary)', marginRight: 6 }} />
+                    Tool access revoked ({empTools.length})
+                  </div>
+                  {empTools.length === 0
+                    ? <div style={{ fontSize: 11, color: 'var(--text2)', marginLeft: 22 }}>None assigned.</div>
+                    : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginLeft: 22 }}>
+                        {empTools.map(t => <span key={t.id} className="chip" style={{ fontSize: 10 }}>{t.name}</span>)}
+                      </div>}
+                  <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 8, marginLeft: 22 }}>
+                    + all M365 licenses revoked, sign-in disabled, and the account archived.
+                  </div>
+                </div>
+
+                {/* Type-to-confirm — prevents offboarding the wrong person */}
+                <div className="form-group">
+                  <label style={{ color: '#991b1b' }}>Type <strong>{selEmp.full_name}</strong> to confirm</label>
+                  <input
+                    value={confirmText}
+                    onChange={e => setConfirmText(e.target.value)}
+                    placeholder={selEmp.full_name}
+                    autoComplete="off"
+                    style={nameOK ? { borderColor: '#16a34a' } : {}}
+                  />
+                </div>
+              </>
+            )}
           </div>
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>
-            <button className="btn btn-danger" onClick={handleOffboard} disabled={saving}>{saving ? 'Processing…' : 'Offboard Employee'}</button>
+            <button className="btn btn-danger" onClick={handleOffboard} disabled={saving || !nameOK}>
+              {saving ? 'Offboarding…' : 'Offboard Employee'}
+            </button>
           </div>
         </Modal>
-      )}
+        );
+      })()}
 
       {modal === 'detail' && detail && (() => {
         const payload = parsePayload(detail.payload);

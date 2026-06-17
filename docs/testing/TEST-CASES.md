@@ -37,15 +37,13 @@ Implemented in `server/src/modules/auth/__tests__/auth.integration.test.js`.
 | TC-AUTH-14 | FR-AUTH-03 | RBAC matrix — `manage_users` route | GET `/api/auth/users` as each role → IT_ADMIN 200; IT_MANAGER/AUDITOR/READ_ONLY 403 | Integration | ✅ |
 | TC-AUTH-15 | FR-AUTH-03 | RBAC matrix — `read` route | GET `/api/auth/it-staff` as each role → all 4 roles 200 | Integration | ✅ |
 
-**Planned (auth):**
-
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
-| TC-AUTH-16 | FR-AUTH-05 | Admin notified when an account locks | Integration | 🟡 |
-| TC-AUTH-17 | FR-AUTH-02 | Reused/stolen refresh token revokes the whole family | Integration | 🟡 |
-| TC-AUTH-18 | FR-AUTH-01 | Portal invite → set-password → login flow; expired token rejected | Integration | 🟡 |
-| TC-AUTH-19 | FR-AUTH-01 | `forgot-password` always returns 200 (no enumeration) | Integration | 🟡 |
-| TC-AUTH-20 | FR-AUTH-03 | Deactivating a user revokes their active refresh tokens; cannot self-deactivate | Integration | 🟡 |
+| TC-AUTH-16 | FR-AUTH-05 | Lock records a LOCKED auth event + audit entry on the 5th failed attempt | Integration | ✅ |
+| TC-AUTH-17 | FR-AUTH-02 | Reusing a rotated refresh token revokes the whole family (theft protection) | Integration | ✅ |
+| TC-AUTH-18 | FR-AUTH-01 | Set-password from a valid token → login works; expired token & short password rejected | Integration | ✅ |
+| TC-AUTH-19 | FR-AUTH-01 | `forgot-password` returns 200 for known **and** unknown email (no enumeration) | Integration | ✅ |
+| TC-AUTH-20 | FR-AUTH-03 | Deactivating a user revokes their active refresh tokens + marks inactive; cannot self-deactivate | Integration | ✅ |
 | TC-AUTH-21 | FR-AUTH-03 | `authorize()` permission matrix unit test (all roles × perms, AND-semantics, unknown role) | Unit | ✅ |
 
 ---
@@ -62,8 +60,12 @@ Implemented in `server/src/modules/employees/__tests__/employees.integration.tes
 | TC-EMP-04 | FR-EMP-03 | Bulk import: partial success with per-row error on duplicate email | Integration | ✅ |
 | TC-EMP-05 | FR-EMP-01 | 404 for a missing employee | Integration | ✅ |
 | TC-EMP-06 | FR-AUTH-03 | RBAC: create blocked for AUDITOR/READ_ONLY; read allowed for all; delete blocked for AUDITOR, allowed for IT_MANAGER | Integration | ✅ |
-| TC-EMP-07 | FR-EMP-02 | Profile aggregates assigned assets & tools | Integration | 🟡 |
-| TC-EMP-08 | FR-EMP-06 | Activity history spans tickets/assets/access, time-ordered | Integration | 🟡 |
+| TC-EMP-07 | FR-EMP-01/05 | `?offboarded=true` lists only soft-deleted employees; default list excludes them | Integration | ✅ |
+| TC-EMP-08 | FR-EMP-02 | Profile aggregates assigned assets & tools | Integration | 🟡 |
+| TC-EMP-09 | FR-EMP-06 | Activity history spans tickets/assets/access, time-ordered | Integration | 🟡 |
+
+> **Offboard returns devices:** soft-deleting an employee also releases their
+> non-retired assets back to the available pool (matches the Lifecycle offboard).
 
 > **Bug found & fixed (migration `008_employee_name_fields.sql`):** the employee
 > service reads/writes `first_name`, `last_name`, `job_title`, `start_date` on the
@@ -99,23 +101,31 @@ Implemented in `server/src/modules/assets/__tests__/assets.integration.test.js`.
 
 ---
 
-## Tickets  → FR-TKT-01..06
+## Tickets  → FR-TKT-01..05
 
 Implemented in `server/src/modules/tickets/__tests__/tickets.integration.test.js`.
 
 | ID | FR | Title | Type | Status |
 |----|----|-------|------|--------|
 | TC-TKT-01 | FR-TKT-01 | Any role (incl. READ_ONLY) can create a ticket | Integration | ✅ |
-| TC-TKT-02 | FR-TKT-06 | SLA deadline set from priority (CRITICAL 4h, MEDIUM 24h) | Integration | ✅ |
 | TC-TKT-03 | FR-TKT-03 | Status flow: RESOLVED sets `resolved_at`, CLOSED sets `closed_at`, full happy path | Integration | ✅ |
 | TC-TKT-04 | FR-TKT-04 | Internal messages hidden from READ_ONLY/AUDITOR, shown to IT_ADMIN/IT_MANAGER | Integration | ✅ |
 | TC-TKT-05 | FR-TKT-04 | `author_kind` stamped from poster role (READ_ONLY→EMPLOYEE, IT→IT) | Integration | ✅ |
 | TC-TKT-06 | FR-AUTH-03 | Update blocked for AUDITOR/READ_ONLY (needs write) | Integration | ✅ |
-| TC-TKT-07 | FR-TKT-03 | Illegal jump OPEN→CLOSED rejected; reopening CLOSED rejected (terminal) | Integration | ✅ |
-| TC-TKT-08 | FR-TKT-03 | Status machine `canTransition()` legal/illegal/terminal rules | Unit | ✅ |
-| TC-TKT-09 | FR-TKT-06 | `slaDeadline()` / `slaHoursFor()` priority→window mapping + default | Unit | ✅ |
-| TC-TKT-10 | FR-TKT-06 | SLA breach alert fires once | Unit | 🟡 (needs breach job) |
-| TC-TKT-11 | FR-TKT-05 | Critical ticket triggers email + Slack alert (mocked) | Integration | 🟡 (needs alert) |
+| TC-TKT-07 | FR-TKT-03 | Illegal jump OPEN→CLOSED rejected; close allowed from PENDING/IN_PROGRESS | Integration | ✅ |
+| TC-TKT-08 | FR-TKT-03 | Reopen: CLOSED→OPEN allowed; CLOSED→PENDING rejected (must reopen first) | Integration | ✅ |
+| TC-TKT-09 | FR-TKT-03 | Status machine `canTransition()` legal/illegal/reopen rules | Unit | ✅ |
+| TC-TKT-11 | FR-TKT-04 | Admin list `unread` = employee msgs newer than IT's last reply ("N new" badge) | Integration | ✅ |
+| TC-TKT-13 | FR-TKT-05 | Critical ticket triggers email + Slack alert (mocked) | Integration | 🟡 (needs alert) |
+
+> **Note:** the SLA-deadline / breach feature (formerly FR-TKT-06) was removed —
+> tickets no longer carry an SLA window or breach indicator.
+
+> **Behaviour notes:** a ticket can be closed directly from PENDING/IN_PROGRESS (no
+> "illegal transition" error); a CLOSED ticket is reopened by setting it back to
+> OPEN and then displays as **REOPENED** (UI label derived from `closed_at`; the
+> stored status stays OPEN — no schema change). Conversation threads live-poll
+> every 10s; the admin "new" badge clears when the ticket is opened.
 
 ---
 
@@ -201,6 +211,7 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 
 ---
 
+<<<<<<< HEAD
 ## End-to-End lifecycle  → covers FR-LC-01/02 + cross-module
 
 Implemented in `server/src/modules/lifecycle/__tests__/lifecycle.e2e.test.js`.
@@ -209,6 +220,23 @@ Full walkthrough and run instructions: [E2E-LIFECYCLE.md](E2E-LIFECYCLE.md).
 | ID | FR | Title | Precondition → Steps → Expected | Type | Status |
 |----|----|-------|---------------------------------|------|--------|
 | TC-E2E-01 | FR-LC-01/02, FR-ASSET, FR-TOOL, FR-M365, FR-TKT, FR-AUDIT, FR-DASH | Full employee lifecycle | Fresh DB → onboard employee (asset + tool + M365 license + security group + shared mailbox) → raise & resolve a ticket → check KPIs/exports → offboard → assert asset returned, tool/license revoked, group + mailbox membership cleared, employee `OFFBOARDED`, all lifecycle events + audit rows present, KPIs/exports updated | Integration / E2E | ✅ |
+=======
+## Equipment Requests  → FR-EMP / lifecycle
+
+Implemented in `server/src/modules/equipment-requests/__tests__/equipment-requests.integration.test.js`.
+
+| ID | FR | Title | Type | Status |
+|----|----|-------|------|--------|
+| TC-EQR-01 | — | IT posts a message on a request and reads the thread (`author_kind=IT`) | Integration | ✅ |
+| TC-EQR-02 | — | Empty message rejected (400); messages on a missing request → 404 | Integration | ✅ |
+| TC-EQR-03 | FR-AUTH-03 | Posting blocked for AUDITOR/READ_ONLY (needs write); unauthenticated 401 | Integration | ✅ |
+
+> **Conversation thread:** employees and IT can message each other on a request.
+> Admin view (Equipment Requests detail modal) and employee view (My Requests →
+> Messages) share the `MessageThread` component (live-polls every 10s). Employee
+> replies go through `/me/requests/:id/messages` with an ownership check; the
+> thread is stored in `equipment_request_messages` (migration 014).
+>>>>>>> b1545bf8a243d9d9aa8764224719facafe290754
 
 ---
 
@@ -216,15 +244,16 @@ Full walkthrough and run instructions: [E2E-LIFECYCLE.md](E2E-LIFECYCLE.md).
 
 | Module | Cases | Automated | Planned |
 |--------|------:|----------:|--------:|
-| Auth & Access | 21 | 16 | 5 |
-| Employees | 8 | 6 | 2 |
+| Auth & Access | 21 | 21 | 0 |
+| Employees | 9 | 7 | 2 |
 | Assets | 11 | 11 | 0 |
-| Tickets | 11 | 9 | 2 |
+| Tickets | 10 | 9 | 1 |
 | Tools | 7 | 7 | 0 |
 | M365 | 5 | 4 | 1 |
 | Lifecycle | 5 | 5 | 0 |
 | Dashboard | 4 | 3 | 1 |
 | Audit | 5 | 4 | 1 |
+<<<<<<< HEAD
 | End-to-End | 1 | 1 | 0 |
 | **Total** | **78** | **66** | **12** |
 
@@ -232,12 +261,43 @@ Full walkthrough and run instructions: [E2E-LIFECYCLE.md](E2E-LIFECYCLE.md).
 > 10 integration suites (incl. the end-to-end lifecycle flow, TC-E2E-01) + 5 unit
 > suites (RBAC matrix, SLA, ticket status machine, warranty window, renewal
 > reminders). Catalog cases often map to several assertions / `describe.each` rows.
+=======
+| Equipment Requests | 3 | 3 | 0 |
+| **Total** | **80** | **74** | **6** |
+
+> Test count: **156 passing, 0 skipped** across 14 server suites — 10 integration
+> + 4 unit (RBAC matrix, ticket status machine, warranty window, renewal
+> reminders). Catalog cases often map to several assertions / `describe.each` rows.
+>
+> **Running the suite:** `npm run test:int` (spins up a disposable Postgres via
+> Docker), or `npm run test:local` (runs against a local `it_management_test`
+> Postgres as your OS superuser — no Docker needed).
+>
+> **Client/UI tests:** a Vitest + React Testing Library layer covers shared UI
+> primitives (see "Client tests" below); most page-level UI is still uncovered.
+>>>>>>> b1545bf8a243d9d9aa8764224719facafe290754
 >
 > Remaining planned cases all require **building the underlying feature first**:
-> the SLA-breach + critical-ticket alert jobs (FR-TKT-05/06), the M365 risk-score
+> the critical-ticket alert job (FR-TKT-05), the M365 risk-score
 > formula (FR-M365-03 — "needs an owner"), KPI drill-down endpoints (FR-DASH-02),
 > and the redaction of secrets in audit before/after (FR-AUDIT-01), plus a few
 > auth edge cases (invite/reset flows, token-family revocation).
+
+## Client tests (Vitest + React Testing Library)
+
+The frontend has its own test runner (separate from the server's Jest suite):
+`cd client && npm test` (or `npm run test:watch`). Config lives in `vite.config.js`
+(`test` block, jsdom env) with matchers from `src/test/setup.js`.
+
+| ID | Component | What it checks | Status |
+|----|-----------|----------------|--------|
+| TC-UI-01 | `Badge` | Renders the value (underscores spaced); maps AVAILABLE→green, REOPENED→amber, CLOSED→gray; unknown→gray | ✅ |
+| TC-UI-02 | `ConfirmProvider` / `useConfirm` | Shows the dialog, resolves **true** on confirm and **false** on cancel, and closes after | ✅ |
+
+> Current client count: **2 files, 5 tests passing.** This is a starter layer
+> covering shared UI primitives. Page-level components (Employees/Assets/Tickets
+> pages, dashboard widgets, filters) are **not yet covered** — they need the API
+> modules mocked and a router/provider wrapper; that's the next expansion.
 
 ## Bugs & gaps found by this suite
 

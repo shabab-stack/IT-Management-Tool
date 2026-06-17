@@ -172,19 +172,25 @@ export default function EmployeesPage() {
   }
 
   // Inline status change from the table (without opening the edit modal).
+  // Setting OFFBOARDED performs the full offboard (archive + return devices),
+  // so the person moves to the Offboarded view — matching the Delete action.
   async function handleStatusChange(emp, status) {
     if (status === emp.status) return;
+    const offboarding = status === 'OFFBOARDED';
     const ok = await confirm({
-      title: 'Change status',
-      message: status === 'OFFBOARDED'
-        ? `Set ${emp.full_name} to OFFBOARDED?`
+      title: offboarding ? 'Offboard employee' : 'Change status',
+      message: offboarding
+        ? `Offboard ${emp.full_name}? This archives them and returns any assigned devices to the available pool.`
         : `Change ${emp.full_name}'s status to ${status}?`,
-      confirmLabel: `Set ${status}`,
-      danger: status === 'OFFBOARDED',
+      confirmLabel: offboarding ? 'Offboard' : `Set ${status}`,
+      danger: offboarding,
     });
     if (!ok) return;
-    try { await api.update(emp.id, { status }); reload(); reloadOffboarded(); }
-    catch (e) { alert(e.message); }
+    try {
+      if (offboarding) await api.remove(emp.id);          // soft-delete + release devices → Offboarded view
+      else             await api.update(emp.id, { status });
+      reload(); reloadOffboarded();
+    } catch (e) { alert(e.message); }
   }
 
   return (
@@ -398,7 +404,7 @@ export default function EmployeesPage() {
             {modal === 'create' && (
               <p style={{ fontSize: 11, color: 'var(--text2)', margin: '2px 0 8px', textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
                 <i className="ti ti-info-circle" style={{ marginRight: 4 }} />
-                Device assignment happens in <strong>Lifecycle → Onboard</strong> where you can pick from available stock.
+                After creating the employee, assign a device from <strong>Assets → Assign</strong> (or via <strong>Lifecycle → Onboard</strong>).
               </p>
             )}
 
@@ -430,7 +436,7 @@ export default function EmployeesPage() {
             ) : (
               <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4, textTransform: 'none', letterSpacing: 0, lineHeight: 1.5 }}>
                 <i className="ti ti-info-circle" style={{ marginRight: 4 }} />
-                Tool access and asset assignments are granted later via <strong>Lifecycle → Onboard</strong>.
+                Assign tools from <strong>Tools &amp; Apps → Assign Seat</strong>, <strong>Access Control</strong>, or during <strong>Lifecycle → Onboard</strong>.
               </p>
             )}
           </div>
