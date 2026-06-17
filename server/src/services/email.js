@@ -121,6 +121,15 @@ export function ticketReplyEmail({ employee, ticket, message, portalUrl }) {
     <p style="font-size:12px;color:#888">You can reply directly from your workspace portal.</p>`);
 }
 
+export function resetPasswordEmail({ user, resetUrl }) {
+  return shell('Reset your password', `
+    <p>Hi <strong>${user.full_name}</strong>,</p>
+    <p>We received a request to reset the password for your IT Manager account (<strong>${user.email}</strong>).</p>
+    <p>Click the button below to choose a new password:</p>
+    <p><a href="${resetUrl}" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Reset My Password</a></p>
+    <p style="font-size:12px;color:#888">This link expires in <strong>1 hour</strong>. If you didn't request a reset, you can safely ignore this email — your password won't change.</p>`);
+}
+
 export function inviteEmail({ employee, setupUrl }) {
   return shell('Set up your IT portal account', `
     <p>Hi <strong>${employee.full_name}</strong>,</p>

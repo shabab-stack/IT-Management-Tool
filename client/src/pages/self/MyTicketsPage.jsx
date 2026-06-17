@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import * as self from '../../api/self.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
@@ -31,6 +31,25 @@ export default function MyTicketsPage() {
     catch (e) { setThread({ ticket, messages: [], error: e.message }); }
     finally { setTLoad(false); }
   }
+
+  // Live-refresh the open conversation (poll + on focus) so IT replies appear without reopening.
+  useEffect(() => {
+    if (!thread?.ticket?.id) return;
+    let alive = true;
+    const refetch = async () => {
+      try { const data = await self.getTicketThread(thread.ticket.id); if (alive) setThread(data); } catch { /* ignore */ }
+    };
+    const id = setInterval(refetch, 10000);
+    const onFocus = () => { if (document.visibilityState === 'visible') refetch(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [thread?.ticket?.id]);
 
   async function sendReply() {
     if (!reply.trim()) return;

@@ -5,7 +5,8 @@ import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
 
-const EMPTY = { name: '', category: '', vendor: '', monthly_cost: '', renewal_date: '', seats: '', plan: '' };
+const EMPTY = { name: '', category: '', vendor: '', monthly_cost: '', renewal_date: '', seats: '', plan: '', admin_email: '', billing_cycle: 'MONTHLY' };
+const CATEGORIES = ['Communication', 'Productivity', 'Design', 'Development', 'Project Mgmt', 'Security', 'Analytics', 'Other'];
 
 // Small deterministic avatar palette
 const AV_COLORS = ['#581b4e', '#7c3aed', '#9333ea', '#a21caf', '#be185d', '#4f46e5'];
@@ -36,13 +37,14 @@ export default function ToolsPage() {
     `${t.name} ${t.vendor ?? ''} ${t.category ?? ''}`.toLowerCase().includes(search.toLowerCase())
   );
 
-  const activeTools = (tools ?? []).filter(t => !t.is_deprecated);
-  const totalSpend = activeTools.reduce((s, t) => s + Number(t.monthly_cost || 0), 0);
-  const totalSeats = activeTools.reduce((s, t) => s + Number(t.seats || 0), 0);
-  const usedSeats  = activeTools.reduce((s, t) => s + Number(t.used || 0), 0);
+  const activeTools  = (tools ?? []).filter(t => !t.is_deprecated);
+  const totalSpend   = activeTools.reduce((s, t) => s + Number(t.monthly_cost || 0), 0);
+  const totalSeats   = activeTools.reduce((s, t) => s + Number(t.seats || 0), 0);
+  const usedSeats    = activeTools.reduce((s, t) => s + Number(t.used || 0), 0);
+  const renewingSoon = activeTools.filter(t => { if (!t.renewal_date) return false; const d = Math.ceil((new Date(t.renewal_date) - Date.now()) / 86400000); return d >= 0 && d <= 30; }).length;
 
   function openCreate() { setForm(EMPTY); setFormError(''); setModal('create'); }
-  function openEdit(t)  { setSelected(t); setForm({ name: t.name, category: t.category ?? '', vendor: t.vendor ?? '', monthly_cost: t.monthly_cost ?? '', renewal_date: t.renewal_date ? t.renewal_date.slice(0, 10) : '', seats: t.seats ?? '', plan: t.plan ?? '' }); setFormError(''); setModal('edit'); }
+  function openEdit(t)  { setSelected(t); setForm({ name: t.name, category: t.category ?? '', vendor: t.vendor ?? '', monthly_cost: t.monthly_cost ?? '', renewal_date: t.renewal_date ? t.renewal_date.slice(0, 10) : '', seats: t.seats ?? '', plan: t.plan ?? '', admin_email: t.admin_email ?? '', billing_cycle: t.billing_cycle ?? 'MONTHLY' }); setFormError(''); setModal('edit'); }
   function openAssign(t){ setSelected(t); setAssignEmpId(''); setFormError(''); setModal('assign'); }
   function openDeprecate(t){ setSelected(t); setModal('deprecate'); }
   function openDelete(t)   { setSelected(t); setFormError(''); setModal('delete'); }
@@ -93,7 +95,7 @@ export default function ToolsPage() {
         </div>
         <div className="stat-card">
           <div className="stat-label">Active Tools</div>
-          <div className="stat-val">{(tools ?? []).filter(t => !t.is_deprecated).length}</div>
+          <div className="stat-val">{activeTools.length}</div>
           <div className="stat-sub">In use</div>
         </div>
         <div className="stat-card">
@@ -101,10 +103,10 @@ export default function ToolsPage() {
           <div className="stat-val">{usedSeats} / {totalSeats}</div>
           <div className="stat-sub">{Math.max(totalSeats - usedSeats, 0)} available</div>
         </div>
-        <div className="stat-card">
-          <div className="stat-label">Deprecated</div>
-          <div className="stat-val">{(tools ?? []).filter(t => t.is_deprecated).length}</div>
-          <div className="stat-sub">Retired tools</div>
+        <div className="stat-card" style={renewingSoon > 0 ? { border: '1.5px solid #fca5a5' } : {}}>
+          <div className="stat-label" style={renewingSoon > 0 ? { color: '#991b1b' } : {}}>Renewing Soon</div>
+          <div className="stat-val" style={renewingSoon > 0 ? { color: '#991b1b' } : {}}>{renewingSoon}</div>
+          <div className="stat-sub" style={renewingSoon > 0 ? { color: '#991b1b' } : {}}>Within 30 days</div>
         </div>
       </div>
 
@@ -186,17 +188,25 @@ export default function ToolsPage() {
                 </div>
 
                 {/* footer */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    {t.plan
-                      ? <span className="tool-plan">{t.plan}</span>
-                      : <span style={{ fontSize: 11, color: 'var(--text2)' }}>—</span>}
-                    {t.is_deprecated && <span className="badge badge-gray" style={{ fontSize: 10 }}>Deprecated</span>}
+                <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: t.admin_email ? 6 : 0 }}>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {t.plan
+                        ? <span className="tool-plan">{t.plan}</span>
+                        : <span style={{ fontSize: 11, color: 'var(--text2)' }}>—</span>}
+                      {t.billing_cycle === 'ANNUAL' && <span className="badge" style={{ fontSize: 9, background: '#dbeafe', color: '#1d4ed8' }}>Annual</span>}
+                      {t.is_deprecated && <span className="badge badge-gray" style={{ fontSize: 10 }}>Deprecated</span>}
+                    </div>
+                    {t.renewal_date && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontSize: 11, color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>Renews {t.renewal_date.slice(0, 10)}</span>
+                        {warn && <span className={`badge ${warn.cls}`} style={{ fontSize: 9 }}>{warn.label}</span>}
+                      </div>
+                    )}
                   </div>
-                  {t.renewal_date && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 12, color: 'var(--text2)', fontFamily: "'IBM Plex Mono',monospace" }}>Renews {t.renewal_date.slice(0, 10)}</span>
-                      {warn && <span className={`badge ${warn.cls}`} style={{ fontSize: 9 }}>{warn.label}</span>}
+                  {t.admin_email && (
+                    <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4 }}>
+                      <i className="ti ti-user-shield" style={{ fontSize: 11, marginRight: 4 }} />{t.admin_email}
                     </div>
                   )}
                 </div>
@@ -210,19 +220,35 @@ export default function ToolsPage() {
         <Modal title={modal === 'create' ? 'New Tool' : 'Edit Tool'} onClose={close}>
           <div className="modal-body">
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
-            <div className="form-group"><label>Name *</label><input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Slack" /></div>
             <div className="form-row">
-              <div className="form-group"><label>Category</label><input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="Communication" /></div>
+              <div className="form-group"><label>Name *</label><input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Slack" /></div>
               <div className="form-group"><label>Vendor</label><input value={form.vendor} onChange={e => setForm(f => ({ ...f, vendor: e.target.value }))} placeholder="Salesforce" /></div>
             </div>
             <div className="form-row">
-              <div className="form-group"><label>Total Seats</label><input type="number" min="0" value={form.seats} onChange={e => setForm(f => ({ ...f, seats: e.target.value }))} placeholder="e.g. 30" /></div>
-              <div className="form-group"><label>Plan</label><input value={form.plan} onChange={e => setForm(f => ({ ...f, plan: e.target.value }))} placeholder="Pro, Team, Business…" /></div>
+              <div className="form-group">
+                <label>Category</label>
+                <select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
+                  <option value="">Select…</option>
+                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div className="form-group"><label>Plan tier</label><input value={form.plan} onChange={e => setForm(f => ({ ...f, plan: e.target.value }))} placeholder="Pro, Team, Business…" /></div>
             </div>
             <div className="form-row">
-              <div className="form-group"><label>Monthly Cost (€)</label><input type="number" value={form.monthly_cost} onChange={e => setForm(f => ({ ...f, monthly_cost: e.target.value }))} /></div>
+              <div className="form-group"><label>Monthly Cost (€)</label><input type="number" min="0" step="0.01" value={form.monthly_cost} onChange={e => setForm(f => ({ ...f, monthly_cost: e.target.value }))} /></div>
+              <div className="form-group">
+                <label>Billing cycle</label>
+                <select value={form.billing_cycle} onChange={e => setForm(f => ({ ...f, billing_cycle: e.target.value }))}>
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="ANNUAL">Annual</option>
+                </select>
+              </div>
+            </div>
+            <div className="form-row">
+              <div className="form-group"><label>Total Seats</label><input type="number" min="1" value={form.seats} onChange={e => setForm(f => ({ ...f, seats: e.target.value }))} placeholder="e.g. 30" /></div>
               <div className="form-group"><label>Renewal Date</label><input type="date" value={form.renewal_date} onChange={e => setForm(f => ({ ...f, renewal_date: e.target.value }))} /></div>
             </div>
+            <div className="form-group"><label>Admin email</label><input type="email" value={form.admin_email} onChange={e => setForm(f => ({ ...f, admin_email: e.target.value }))} placeholder="admin@company.com" /></div>
           </div>
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>
@@ -244,7 +270,13 @@ export default function ToolsPage() {
               <label>Employee</label>
               <select value={assignEmpId} onChange={e => setAssignEmpId(e.target.value)}>
                 <option value="">Select employee…</option>
-                {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+                {(() => {
+                  const assigned = new Set((selected?.members ?? []).map(m => m.id));
+                  const options = (employees ?? []).filter(e => e.status === 'ACTIVE' && !assigned.has(e.id));
+                  return options.length
+                    ? options.map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)
+                    : <option value="" disabled>Everyone already has this tool</option>;
+                })()}
               </select>
             </div>
           </div>

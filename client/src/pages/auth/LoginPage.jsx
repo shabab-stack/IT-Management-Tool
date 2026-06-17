@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../store/authStore.jsx';
+import murzilliLogo from '../../assets/murzilli-logo.svg';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -29,11 +30,7 @@ export default function LoginPage() {
     <div className="login-root">
       <div className="login-card">
         <div className="login-logo">
-          <div className="login-logo-icon"><i className="ti ti-cpu" /></div>
-          <div>
-            <div className="login-title">IT Manager</div>
-            <div className="login-sub">Secure admin portal</div>
-          </div>
+          <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
         </div>
 
         <form onSubmit={handleSubmit}>
@@ -56,7 +53,12 @@ export default function LoginPage() {
           </div>
 
           <div className="form-group">
-            <label>Password</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <label style={{ margin: 0 }}>Password</label>
+              <Link to="/forgot-password" style={{ fontSize: 11, color: 'var(--primary)', textDecoration: 'none' }}>
+                Forgot password?
+              </Link>
+            </div>
             <div style={{ position: 'relative' }}>
               <input
                 type={showPass ? 'text' : 'password'}

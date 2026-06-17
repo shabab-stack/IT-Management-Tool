@@ -61,7 +61,15 @@ textarea:focus-visible{
   border-bottom:1px solid rgba(255,255,255,.14);
   display:flex;
   align-items:center;
-  gap:12px;
+}
+/* Clickable brand → dashboard */
+.brand-link{display:inline-flex;align-items:center;width:100%;}
+/* Murzilli wordmark rendered solid white on the purple sidebar */
+.brand-logo{
+  height:44px;
+  width:auto;
+  max-width:100%;
+  filter:brightness(0) invert(1);
 }
 .logo-icon{
   width:36px;
@@ -535,7 +543,7 @@ tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
   border:1px solid transparent;
 }
 .badge-purple{background:rgba(88,27,78,.10);color:var(--primary);border-color:rgba(88,27,78,.14);}
-.badge-green{background:rgba(88,27,78,.08);color:var(--primary-3);border-color:rgba(88,27,78,.12);}
+.badge-green{background:#dcfce7;color:#15803d;border-color:#bbf7d0;}
 .badge-blue{background:#dbeafe;color:#1e40af;border-color:#bfdbfe;}
 .badge-amber{background:#fef3c7;color:#92400e;border-color:#fde68a;}
 .badge-red{background:var(--black);color:var(--white);border-color:var(--black);}
@@ -573,9 +581,13 @@ tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
   background:rgba(5,5,5,.58);
   z-index:1000;
   display:flex;
-  align-items:center;
+  align-items:flex-start;
   justify-content:center;
   padding:18px;
+  overflow-y:auto;
+}
+.modal-overlay>.modal{
+  margin:auto;
 }
 .modal{
   background:var(--white);
@@ -592,7 +604,7 @@ tbody tr.row-selected td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
 .modal-title{font-size:14px;font-weight:800;flex:1;color:var(--black);}
 .modal-close{background:none;border:none;color:var(--text2);cursor:pointer;font-size:18px;padding:4px;line-height:1;}
 .modal-close:hover{color:var(--black);}
-.modal-body{padding:20px;overflow-y:auto;flex:1;}
+.modal-body{padding:20px;overflow-y:auto;flex:1;min-height:0;}
 .modal-footer{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;}
 
 /* ── FORMS ── */
@@ -686,13 +698,100 @@ textarea{resize:vertical;min-height:80px;}
   max-width:400px;
   box-shadow:0 24px 70px rgba(0,0,0,.35);
 }
-.login-logo{display:flex;align-items:center;gap:12px;margin-bottom:32px;}
+.login-logo{display:flex;align-items:center;gap:14px;margin-bottom:32px;}
 .login-logo-icon{
   width:42px;height:42px;background:var(--primary);border-radius:10px;
   display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--white);
 }
+/* Murzilli wordmark in its brand colours on the white login card */
+.login-logo-img{height:40px;width:auto;}
 .login-title{font-size:18px;font-weight:800;color:var(--black);}
 .login-sub{font-size:11px;color:var(--text2);font-family:'IBM Plex Mono',monospace;}
+
+/* ── LANDING ── */
+.landing-root{
+  height:100vh;width:100%;
+  background:var(--primary);
+  background-image:
+    radial-gradient(circle at 12% 8%,rgba(255,255,255,.16),transparent 40%),
+    radial-gradient(circle at 88% 0%,rgba(255,255,255,.10),transparent 42%);
+  color:var(--white);
+  display:flex;flex-direction:column;
+  overflow-y:auto;
+}
+.landing-nav{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:22px clamp(20px,6vw,72px);
+}
+.landing-brand{display:flex;align-items:center;gap:12px;}
+/* Murzilli wordmark rendered solid white on the purple landing background */
+.landing-brand-logo{height:34px;width:auto;filter:brightness(0) invert(1);}
+.landing-brand-icon{
+  width:42px;height:42px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);
+  border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--white);
+}
+.landing-brand-name{font-size:17px;font-weight:800;color:var(--white);line-height:1.1;}
+.landing-brand-sub{font-size:11px;color:rgba(255,255,255,.66);font-family:'IBM Plex Mono',monospace;}
+
+.landing-btn{
+  display:inline-flex;align-items:center;gap:8px;
+  border-radius:9px;font-size:13px;font-weight:600;cursor:pointer;
+  padding:11px 18px;text-decoration:none;border:1px solid transparent;
+  transition:transform .12s ease,box-shadow .12s ease,background .12s ease;
+}
+.landing-btn i{font-size:15px;}
+.landing-btn-light{background:rgba(255,255,255,.12);color:var(--white);border-color:rgba(255,255,255,.24);}
+.landing-btn-light:hover{background:rgba(255,255,255,.22);}
+.landing-btn-primary{background:var(--white);color:var(--primary);box-shadow:0 14px 30px rgba(0,0,0,.28);}
+.landing-btn-primary:hover{transform:translateY(-1px);box-shadow:0 18px 38px rgba(0,0,0,.34);}
+.landing-btn-ghost{background:transparent;color:var(--white);border-color:rgba(255,255,255,.30);}
+.landing-btn-ghost:hover{background:rgba(255,255,255,.10);}
+
+.landing-hero{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:48px clamp(20px,6vw,72px) 36px;
+}
+.landing-badge{
+  display:inline-flex;align-items:center;gap:7px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);
+  color:rgba(255,255,255,.92);font-size:12px;font-weight:600;
+  padding:7px 14px;border-radius:999px;margin-bottom:26px;
+}
+.landing-badge i{font-size:14px;}
+.landing-title{
+  font-size:clamp(32px,5.4vw,56px);font-weight:800;line-height:1.08;
+  letter-spacing:-.02em;color:var(--white);margin:0 0 20px;
+}
+.landing-lead{
+  font-size:clamp(15px,1.6vw,18px);line-height:1.6;color:rgba(255,255,255,.82);
+  max-width:620px;margin:0 0 32px;
+}
+.landing-cta{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;}
+.landing-note{margin-top:20px;font-size:12px;color:rgba(255,255,255,.6);font-family:'IBM Plex Mono',monospace;}
+
+.landing-features{
+  display:grid;gap:18px;
+  grid-template-columns:repeat(auto-fit,minmax(248px,1fr));
+  padding:0 clamp(20px,6vw,72px) 56px;max-width:1200px;width:100%;margin:0 auto;
+}
+.landing-feature{
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+  border-radius:14px;padding:24px;
+  transition:background .15s ease,transform .15s ease,border-color .15s ease;
+}
+.landing-feature:hover{background:rgba(255,255,255,.12);transform:translateY(-3px);border-color:rgba(255,255,255,.26);}
+.landing-feature-icon{
+  width:44px;height:44px;border-radius:11px;background:rgba(255,255,255,.16);
+  display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--white);margin-bottom:16px;
+}
+.landing-feature-title{font-size:16px;font-weight:700;color:var(--white);margin-bottom:7px;}
+.landing-feature-desc{font-size:13px;line-height:1.55;color:rgba(255,255,255,.74);}
+
+.landing-footer{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  padding:22px clamp(20px,6vw,72px);border-top:1px solid rgba(255,255,255,.14);
+  font-size:11px;color:rgba(255,255,255,.6);font-family:'IBM Plex Mono',monospace;
+}
 
 /* ── SCROLLBAR ── */
 ::-webkit-scrollbar{width:8px;height:8px;}
@@ -701,7 +800,12 @@ textarea{resize:vertical;min-height:80px;}
 .section ::-webkit-scrollbar-thumb,
 .modal ::-webkit-scrollbar-thumb{background:rgba(88,27,78,.28);}
 
-@media(max-width:1200px){.stats-row{grid-template-columns:repeat(3,minmax(0,1fr));}}
+.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;align-items:start;}
+@media(max-width:1200px){
+  .stats-row{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .m365-access-grid{grid-template-columns:1fr !important;}
+}
+@media(max-width:880px){ .dash-grid{grid-template-columns:1fr;} }
 @media(max-width:880px){
   body{display:block;overflow:auto;}
   .sidebar{width:100%;min-width:0;height:auto;}
@@ -709,4 +813,5 @@ textarea{resize:vertical;min-height:80px;}
   .content{padding:16px;}
   .stats-row{grid-template-columns:repeat(2,minmax(0,1fr));}
   .two-col,.form-row{grid-template-columns:1fr;}
+  .m365-standard-grid{grid-template-columns:1fr !important;}
 }

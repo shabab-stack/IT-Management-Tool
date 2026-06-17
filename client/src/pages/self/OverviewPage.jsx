@@ -20,7 +20,7 @@ export default function OverviewPage() {
   const [request, setRequest] = useState(null);
   const [reqForm, setReqForm] = useState({ item: '', details: '', priority: 'MEDIUM' });
   const [profileOpen, setProfileOpen] = useState(false);
-  const [profForm, setProfForm] = useState({ preferred_name: '', phone: '' });
+  const [profForm, setProfForm] = useState({ preferred_name: '', phone: '', work_location: '' });
   const [approvalModal, setApprovalModal] = useState(null);
   const [approvalNote, setApprovalNote]   = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,14 @@ export default function OverviewPage() {
 
   async function saveProfile() {
     setBusy(true);
-    try { await self.updateProfile(profForm); setProfileOpen(false); reload(); }
+    try {
+      await self.updateProfile({
+        ...profForm,
+        work_location: profForm.work_location || null,
+      });
+      setProfileOpen(false);
+      reload();
+    }
     catch (e) { alert(e.message); }
     finally { setBusy(false); }
   }
@@ -110,10 +117,17 @@ export default function OverviewPage() {
         <div className="section-header">
           <i className="ti ti-id-badge-2" style={{ color: 'var(--primary)', fontSize: 16 }} />
           <div className="section-title">{employee.preferred_name || employee.full_name}</div>
-          <div className="section-sub">{employee.department || 'No department'} · {employee.email}{employee.phone ? ` · ${employee.phone}` : ''}</div>
+          <div className="section-sub">
+            {employee.department || 'No department'} · {employee.email}{employee.phone ? ` · ${employee.phone}` : ''}
+            {employee.work_location && (
+              <span className="chip" style={{ marginLeft: 8 }}>
+                <i className="ti ti-map-pin" style={{ fontSize: 10 }} /> {employee.work_location}
+              </span>
+            )}
+          </div>
           <div className="section-actions">
             <button className="btn btn-ghost" style={{ fontSize: 11 }}
-              onClick={() => { setProfForm({ preferred_name: employee.preferred_name ?? '', phone: employee.phone ?? '' }); setProfileOpen(true); }}>
+              onClick={() => { setProfForm({ preferred_name: employee.preferred_name ?? '', phone: employee.phone ?? '', work_location: employee.work_location ?? '' }); setProfileOpen(true); }}>
               <i className="ti ti-edit" /> Edit profile
             </button>
           </div>
@@ -235,6 +249,15 @@ export default function OverviewPage() {
             <div className="form-group">
               <label>Phone</label>
               <input value={profForm.phone} onChange={e => setProfForm(f => ({ ...f, phone: e.target.value }))} placeholder="+36 …" />
+            </div>
+            <div className="form-group">
+              <label>Work Location</label>
+              <select value={profForm.work_location} onChange={e => setProfForm(f => ({ ...f, work_location: e.target.value }))}>
+                <option value="">— Not set —</option>
+                {['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'].map(loc => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
             </div>
           </div>
           <div className="modal-footer">

@@ -1,9 +1,12 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/assets.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
+import ActionMenu from '../../components/common/ActionMenu.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 import './AssetsPage.css'
 
 const EMPTY = { name: '', asset_type: '', subcategory: '', serial_number: '', model: '', condition: 'Good', location: '', purchase_date: '', purchase_cost: '', purchased_by: '', warranty_expires_at: '' };
@@ -14,6 +17,60 @@ const OFFICES = ['Budapest Office', 'Madrid Office', 'London Office', 'Berlin Of
 const RETIRE_REASONS = ['End of Life', 'Damaged Beyond Repair', 'Lost / Stolen', 'Sold', 'Donated', 'Other'];
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+/* ── Bulk import: columns must match the server's asset fields ── */
+const IMPORT_COLUMNS = ['name', 'asset_type', 'subcategory', 'serial_number', 'model', 'condition', 'location', 'purchase_date', 'purchase_cost', 'warranty_expires_at', 'purchased_by'];
+
+const TEMPLATE_CSV =
+  IMPORT_COLUMNS.join(',') + '\n' +
+  'MacBook Pro 14,Laptop,,C02ABC123XY,M3 Pro,New,Budapest Office,2025-01-15,2400,2028-01-15,IT Procurement\n' +
+  'Dell U2723QE,Monitor,,CN0ABC456,U2723QE,Good,London Office,2024-06-01,650,2027-06-01,IT Procurement\n';
+
+// Minimal RFC-4180-ish CSV parser (handles quoted fields, escaped quotes, CRLF).
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQuotes = false; }
+      else field += c;
+    } else if (c === '"') inQuotes = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+
+// Map a CSV file to row objects keyed by the recognised import columns.
+function csvToObjects(text) {
+  const rows = parseCsv(text);
+  if (rows.length < 2) return [];
+  const headers = rows[0].map(h => h.trim().toLowerCase());
+  return rows.slice(1).map(cells => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      if (IMPORT_COLUMNS.includes(h)) {
+        const v = (cells[i] ?? '').trim();
+        obj[h] = v === '' ? null : v;
+      }
+    });
+    return obj;
+  });
+}
+
+function downloadTemplate() {
+  const blob = new Blob([TEMPLATE_CSV], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'asset-import-template.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
 
 /* ── Real QR thumbnail (server-generated PNG) ──────────── */
 function QrBox({ assetId, onClick }) {
@@ -215,14 +272,17 @@ function AssetInsights({ assets }) {
 export default function AssetsPage() {
   const { data: assets, loading, error, reload } = useAsync(api.list);
   const { data: employees }                       = useAsync(listEmployees);
+  const confirm = useConfirm();
 
   const [search, setSearch]             = useState('');
   const [filterType, setFilterType]     = useState('ALL');
   const [filterLocation, setFilterLoc]  = useState('ALL');
+  const [filterStatus, setFilterStatus] = useState('ALL');
   const [showRetired, setShowRetired]   = useState(false);
   const [showFinance, setShowFinance]   = useState(false);
   const [showInsights, setShowInsights] = useState(false);
 
+  const navigate = useNavigate();
   const [selected, setSelected]   = useState(new Set());
   const [modal, setModal]         = useState(null);
   const [activeAsset, setActive]  = useState(null);
@@ -235,12 +295,26 @@ export default function AssetsPage() {
   const [saving, setSaving]       = useState(false);
   const [formError, setFormError] = useState('');
 
+  // Bulk import
+  const [importRows, setImportRows]       = useState([]);
+  const [importResults, setImportResults] = useState(null);
+  const [importing, setImporting]         = useState(false);
+  const [importError, setImportError]     = useState('');
+  const [importFileName, setImportFileName] = useState('');
+
   const allAssets   = assets ?? [];
   const empMap      = useMemo(() => Object.fromEntries((employees ?? []).map(e => [e.id, e])), [employees]);
   const locations   = useMemo(() => [...new Set([...OFFICES, ...allAssets.map(a => a.location).filter(Boolean)])].sort(), [allAssets]);
 
   const activeAssets  = allAssets.filter(a => a.status !== 'RETIRED');
   const retiredAssets = allAssets.filter(a => a.status === 'RETIRED');
+
+  // Employees who already hold an (active) device — excluded from assign dropdowns.
+  const employeesWithDevice = useMemo(
+    () => new Set(activeAssets.filter(a => a.assigned_to).map(a => a.assigned_to)),
+    [assets]
+  );
+  const assignableEmployees = (employees ?? []).filter(e => e.status === 'ACTIVE' && !employeesWithDevice.has(e.id));
 
   const filtered = activeAssets.filter(a => {
     const emp = a.assigned_to ? empMap[a.assigned_to] : null;
@@ -249,7 +323,8 @@ export default function AssetsPage() {
     const matchQ = !q || `${a.name} ${a.serial_number ?? ''} ${a.location ?? ''} ${a.asset_type} ${empName}`.toLowerCase().includes(q);
     const matchT = filterType === 'ALL' || a.asset_type === filterType;
     const matchL = filterLocation === 'ALL' || a.location === filterLocation;
-    return matchQ && matchT && matchL;
+    const matchS = filterStatus === 'ALL' || a.status === filterStatus;
+    return matchQ && matchT && matchL && matchS;
   });
 
   /* stats */
@@ -313,6 +388,14 @@ export default function AssetsPage() {
   }
 
   async function handleBulkRetire() {
+    const n = selectedList.length;
+    const ok = await confirm({
+      title: `Retire ${n} asset${n > 1 ? 's' : ''}`,
+      message: `Retire ${n} asset${n > 1 ? 's' : ''}? This marks them end-of-life and cannot be undone.`,
+      confirmLabel: 'Retire',
+      danger: true,
+    });
+    if (!ok) return;
     setSaving(true);
     try {
       await Promise.all(selectedList.map(a => api.retire(a.id)));
@@ -322,7 +405,8 @@ export default function AssetsPage() {
   }
 
   async function handleRestore(a) {
-    if (!confirm(`Bring "${a.name}" back into the available pool?`)) return;
+    const ok = await confirm({ title: 'Restore asset', message: `Bring "${a.name}" back into the available pool?`, confirmLabel: 'Restore' });
+    if (!ok) return;
     try { await api.restore(a.id); reload(); }
     catch (e) { alert(e.message); }
   }
@@ -334,6 +418,38 @@ export default function AssetsPage() {
       reload(); close();
     } catch (e) { setFormError(e.message); }
     finally { setSaving(false); }
+  }
+
+  /* bulk import */
+  function openImport() {
+    setImportRows([]); setImportResults(null); setImportError(''); setImportFileName('');
+    setModal('import');
+  }
+
+  function handleImportFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportFileName(file.name); setImportResults(null); setImportError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const rows = csvToObjects(String(reader.result));
+        if (!rows.length) { setImportRows([]); setImportError('No data rows found. The file needs a header row plus at least one device.'); return; }
+        setImportRows(rows);
+      } catch (err) { setImportRows([]); setImportError('Could not read the CSV: ' + err.message); }
+    };
+    reader.readAsText(file);
+  }
+
+  async function handleImport() {
+    if (!importRows.length) { setImportError('Choose a CSV file first.'); return; }
+    setImporting(true); setImportError('');
+    try {
+      const results = await api.bulkImport(importRows);
+      setImportResults(results);
+      reload();
+    } catch (e) { setImportError(e.message); }
+    finally { setImporting(false); }
   }
 
   return (
@@ -390,6 +506,15 @@ export default function AssetsPage() {
               <option value="ALL">All locations</option>
               {locations.map(l => <option key={l}>{l}</option>)}
             </select>
+            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
+              <option value="ALL">All statuses</option>
+              <option value="AVAILABLE">Available</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="REPAIR">Repair</option>
+            </select>
+            <button className="btn btn-ghost" onClick={openImport}>
+              <i className="ti ti-upload" /> Import
+            </button>
             <button className="btn btn-primary" onClick={openCreate}>
               <i className="ti ti-plus" /> New Asset
             </button>
@@ -440,6 +565,7 @@ export default function AssetsPage() {
             </table>
           )
         ) : (
+        <div style={{ overflowX: 'auto' }}>
         <table className="assets-table">
           <colgroup>
             <col className="col-check" />
@@ -452,6 +578,7 @@ export default function AssetsPage() {
             <col className="col-cost" />
             <col className="col-condition" />
             <col className="col-warranty" />
+            <col style={{ width: '52px' }} />
           </colgroup>
           <thead>
             <tr>
@@ -465,23 +592,24 @@ export default function AssetsPage() {
               <th>Cost</th>
               <th>Condition</th>
               <th>Warranty</th>
+              <th className="th-actions"></th>
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={11} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={11} className="empty-row">No assets found.</td></tr>}
+            {loading && <tr><td colSpan={12} className="empty-row">Loading…</td></tr>}
+            {!loading && filtered.length === 0 && <tr><td colSpan={12} className="empty-row">No assets found.</td></tr>}
             {filtered.map(a => {
               const emp = a.assigned_to ? empMap[a.assigned_to] : null;
               const wDays = daysUntil(a.warranty_expires_at);
               const warnW = wDays !== null && wDays >= 0 && wDays <= 30;
               return (
-                <tr key={a.id} onClick={() => toggleOne(a.id)} style={{ cursor: 'pointer' }} className={selected.has(a.id) ? 'row-selected' : ''}>
+                <tr key={a.id} onClick={() => navigate(`/assets/${a.id}`)} style={{ cursor: 'pointer' }} className={selected.has(a.id) ? 'row-selected' : ''}>
                   <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={selected.has(a.id)} onChange={() => toggleOne(a.id)} style={{ width: 'auto' }} /></td>
                   <td>
                     <div className="av-name">{a.name}</div>
                     <div className="av-sub">{[a.serial_number, a.model].filter(Boolean).join(' · ') || '—'}</div>
                   </td>
-                  <td><QrBox assetId={a.id} onClick={e => { e.stopPropagation(); setQrAsset(a); }} /></td>
+                  <td onClick={e => e.stopPropagation()}><QrBox assetId={a.id} onClick={() => setQrAsset(a)} /></td>
                   <td><Badge value={a.status} /></td>
                   <td>
                     {emp
@@ -514,11 +642,27 @@ export default function AssetsPage() {
                         </span>
                       : <span style={{ color: 'var(--text2)' }}>—</span>}
                   </td>
+                  <td className="td-actions" onClick={e => e.stopPropagation()}>
+                    <ActionMenu items={[
+                      { label: 'View',  icon: 'ti-eye',    onClick: () => navigate(`/assets/${a.id}`) },
+                      { divider: true },
+                      {
+                        label: a.assigned_to ? 'Reassign' : 'Assign',
+                        icon: a.assigned_to ? 'ti-arrows-exchange' : 'ti-user-plus',
+                        onClick: () => openAssign(a),
+                        disabled: a.status === 'RETIRED',
+                      },
+                      { divider: true },
+                      { label: 'Edit', icon: 'ti-pencil', onClick: () => openEdit(a) },
+                      { label: 'QR Code', icon: 'ti-qrcode', onClick: () => setQrAsset(a) },
+                    ]} />
+                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        </div>
         )}
 
       </div>
@@ -539,7 +683,7 @@ export default function AssetsPage() {
             </>
           )}
           <button onClick={() => setModal('bulk-assign')} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 12, cursor: 'pointer', fontWeight: 600 }}>
-            <i className="ti ti-user-plus" /> {selected.size === 1 ? 'Assign' : 'Reassign'}
+            <i className="ti ti-user-plus" /> {selectedList.some(a => a.assigned_to) ? 'Reassign' : 'Assign'}
           </button>
           <button onClick={() => setModal('bulk-condition')} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 12, cursor: 'pointer', fontWeight: 600 }}>
             <i className="ti ti-tag" /> Condition
@@ -613,7 +757,7 @@ export default function AssetsPage() {
 
       {/* Assign modal */}
       {modal === 'assign' && (
-        <Modal title={`Assign — ${activeAsset?.name}`} onClose={close}>
+        <Modal title={`${activeAsset?.assigned_to ? 'Reassign' : 'Assign'} — ${activeAsset?.name}`} onClose={close}>
           <div className="modal-body">
             <p style={{ fontSize: 13, color: 'var(--text1)', marginBottom: 14 }}>Current status: <Badge value={activeAsset?.status} /></p>
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
@@ -623,7 +767,7 @@ export default function AssetsPage() {
                 <option value="">Select employee…</option>
                 {activeAsset?.assigned_to && <option value="__UNASSIGN__">— Unassign · keep Available —</option>}
                 {!activeAsset?.assigned_to && <option value="__UNASSIGN__">— Don't assign · keep Available —</option>}
-                {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
+                {assignableEmployees.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>
               {assignEmpId === '__UNASSIGN__' && (
                 <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0 }}>
@@ -678,7 +822,7 @@ export default function AssetsPage() {
               <select value={assignEmpId} onChange={e => setAssignEmpId(e.target.value)}>
                 <option value="">Select employee…</option>
                 <option value="__UNASSIGN__">— Don't assign · keep Available —</option>
-                {(employees ?? []).filter(e => e.status === 'ACTIVE').map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
+                {assignableEmployees.map(e => <option key={e.id} value={e.id}>{e.full_name} ({e.email})</option>)}
               </select>
               {assignEmpId === '__UNASSIGN__' && (
                 <p style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6, textTransform: 'none', letterSpacing: 0 }}>
@@ -719,6 +863,72 @@ export default function AssetsPage() {
           </div>
           <div className="modal-footer">
             <button className="btn btn-ghost" onClick={close}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Bulk import */}
+      {modal === 'import' && (
+        <Modal title="Bulk Import Devices" onClose={close}>
+          <div className="modal-body">
+            <p style={{ fontSize: 13, color: 'var(--text1)', lineHeight: 1.6, marginBottom: 12 }}>
+              Upload a CSV whose first row is the column headers. The headers must match the template
+              exactly so each value lands in the right field.
+            </p>
+            <button className="btn btn-ghost" onClick={downloadTemplate} style={{ marginBottom: 16 }}>
+              <i className="ti ti-download" /> Download CSV template
+            </button>
+
+            <div className="form-group">
+              <label>CSV File</label>
+              <input type="file" accept=".csv,text/csv" onChange={handleImportFile} />
+            </div>
+
+            <div style={{ fontSize: 11, color: 'var(--text2)', background: 'var(--bg3)', borderRadius: 8, padding: '10px 12px', marginTop: 4, lineHeight: 1.8, textTransform: 'none', letterSpacing: 0 }}>
+              <strong style={{ color: 'var(--text1)' }}>Columns (in order):</strong><br />
+              <span style={{ fontFamily: "'IBM Plex Mono',monospace" }}>{IMPORT_COLUMNS.join(', ')}</span><br />
+              Required: <code>name</code> and <code>asset_type</code>. Dates as <code>YYYY-MM-DD</code>,
+              cost as a plain number; leave any unknown field blank.
+            </div>
+
+            {importError && <div className="field-error" style={{ marginTop: 14 }}>{importError}</div>}
+
+            {importRows.length > 0 && !importResults && (
+              <div style={{ marginTop: 14, fontSize: 13, color: 'var(--text1)' }}>
+                <i className="ti ti-file-check" style={{ color: 'var(--primary)' }} /> {importFileName}:{' '}
+                <strong>{importRows.length}</strong> device{importRows.length === 1 ? '' : 's'} ready to import.
+              </div>
+            )}
+
+            {importResults && (() => {
+              const ok = importResults.filter(r => r.ok);
+              const failed = importResults.filter(r => !r.ok);
+              return (
+                <div style={{ marginTop: 14 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+                    <span style={{ color: '#15803d' }}><i className="ti ti-check" /> {ok.length} imported</span>
+                    {failed.length > 0 && <span style={{ color: '#991b1b', marginLeft: 12 }}><i className="ti ti-x" /> {failed.length} failed</span>}
+                  </div>
+                  {failed.length > 0 && (
+                    <div style={{ maxHeight: 170, overflowY: 'auto', fontSize: 11, fontFamily: "'IBM Plex Mono',monospace", background: 'var(--bg3)', borderRadius: 8, padding: 10 }}>
+                      {failed.map((r, i) => (
+                        <div key={i} style={{ color: '#991b1b', marginBottom: 4 }}>
+                          {r.serial || `row ${i + 1}`}: {r.error}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-ghost" onClick={close}>{importResults ? 'Close' : 'Cancel'}</button>
+            {!importResults && (
+              <button className="btn btn-primary" onClick={handleImport} disabled={importing || importRows.length === 0}>
+                {importing ? 'Importing…' : `Import ${importRows.length || ''} ${importRows.length === 1 ? 'Device' : 'Devices'}`}
+              </button>
+            )}
           </div>
         </Modal>
       )}

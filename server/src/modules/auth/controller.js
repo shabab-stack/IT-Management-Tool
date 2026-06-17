@@ -87,3 +87,10 @@ export async function setPassword(req, res, next) {
   try { res.json(await service.setPassword(req.body.token, req.body.password)); }
   catch (err) { next(err); }
 }
+
+export async function forgotPassword(req, res, next) {
+  try {
+    await service.forgotPassword(req.body.email);
+    res.json({ ok: true }); // always 200 — no email enumeration
+  } catch (err) { next(err); }
+}

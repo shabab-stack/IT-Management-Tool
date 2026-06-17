@@ -5,6 +5,7 @@ import { useAuth } from '../../store/authStore.jsx';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
 import ActionMenu from '../../components/common/ActionMenu.jsx';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 const ROLES = ['IT_ADMIN', 'IT_MANAGER', 'AUDITOR', 'READ_ONLY'];
 
@@ -19,6 +20,7 @@ const EMPTY = { full_name: '', email: '', password: '', role: 'IT_MANAGER' };
 
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
+  const confirm = useConfirm();
   const { data: users, loading, error, reload } = useAsync(api.list);
 
   const [modal, setModal]         = useState(null);
@@ -65,8 +67,14 @@ export default function UsersPage() {
     finally { setSaving(false); }
   }
 
-  async function handleUnlock(id) {
-    try { await api.unlock(id); reload(); }
+  async function handleUnlock(u) {
+    const ok = await confirm({
+      title: 'Unlock account',
+      message: `Unlock ${u.full_name || u.email}? This clears the failed-login lockout and lets them sign in again.`,
+      confirmLabel: 'Unlock',
+    });
+    if (!ok) return;
+    try { await api.unlock(u.id); reload(); }
     catch (e) { alert(e.message); }
   }
 
@@ -139,7 +147,7 @@ export default function UsersPage() {
                   <td className="td-actions">
                     <ActionMenu items={[
                       { label: 'Edit',       icon: 'ti-pencil',      onClick: () => openEdit(u) },
-                      { label: 'Unlock',     icon: 'ti-lock-open',   onClick: () => handleUnlock(u.id), disabled: !isLocked || isMe },
+                      { label: 'Unlock',     icon: 'ti-lock-open',   onClick: () => handleUnlock(u), disabled: !isLocked || isMe },
                       { divider: true },
                       { label: 'Deactivate', icon: 'ti-user-off',    onClick: () => openDeactivate(u),  danger: true, disabled: !u.is_active || isMe },
                     ]} />

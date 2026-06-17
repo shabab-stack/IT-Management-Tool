@@ -1,0 +1,23 @@
+# Disposable Postgres for the automated test suite.
+# Ephemeral (tmpfs, no named volume) and on a non-default port (5433) so it never
+# collides with a local dev database. Brought up/down by the server test scripts.
+#
+#   docker compose -f docker-compose.test.yml up -d --wait
+#   docker compose -f docker-compose.test.yml down -v
+services:
+  test-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: it_management_test
+      POSTGRES_USER: itadmin
+      POSTGRES_PASSWORD: testpassword
+    ports:
+      - "5434:5432"
+    # Keep the data in memory — fast, and gone the moment the container stops.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U itadmin -d it_management_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

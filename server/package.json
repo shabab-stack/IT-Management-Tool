@@ -8,7 +8,12 @@
     "start": "node src/server.js",
     "migrate": "node src/db/migrate.js",
     "seed": "node src/db/seed.js",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest"
+    "test": "node --experimental-vm-modules node_modules/.bin/jest",
+    "test:db:up": "docker compose -f ../docker-compose.test.yml up -d --wait",
+    "test:db:down": "docker compose -f ../docker-compose.test.yml down -v",
+    "test:int": "npm run test:db:up && npm test; code=$?; npm run test:db:down; exit $code",
+    "pretest:local": "createdb it_management_test 2>/dev/null || true",
+    "test:local": "DB_HOST=localhost DB_PORT=5432 DB_NAME=it_management_test DB_USER=$USER DB_SSL=false JWT_SECRET=test-secret-local COOKIE_SECURE=false COOKIE_SAMESITE=lax CLIENT_URL=http://localhost:8080 node --experimental-vm-modules node_modules/.bin/jest --forceExit"
   },
   "keywords": [],
   "author": "",

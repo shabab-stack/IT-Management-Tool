@@ -22,23 +22,25 @@ export async function getById(id) {
 }
 
 export async function create(data) {
-  const { name, category, vendor, monthly_cost, renewal_date, seats, plan } = data;
+  const { name, category, vendor, monthly_cost, renewal_date, seats, plan, admin_email, billing_cycle } = data;
   const { rows } = await pool.query(
-    `INSERT INTO tools (name, category, vendor, monthly_cost, renewal_date, seats, plan)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [name, category, vendor, monthly_cost, renewal_date, seats || null, plan || null]
+    `INSERT INTO tools (name, category, vendor, monthly_cost, renewal_date, seats, plan, admin_email, billing_cycle)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [name, category, vendor, monthly_cost, renewal_date, seats || null, plan || null, admin_email || null, billing_cycle || 'MONTHLY']
   );
   return rows[0];
 }
 
 export async function update(id, data) {
-  const { name, category, vendor, monthly_cost, renewal_date, seats, plan } = data;
+  const { name, category, vendor, monthly_cost, renewal_date, seats, plan, admin_email, billing_cycle } = data;
   const { rows } = await pool.query(
     `UPDATE tools SET name=COALESCE($1,name), category=COALESCE($2,category), vendor=COALESCE($3,vendor),
      monthly_cost=COALESCE($4,monthly_cost), renewal_date=COALESCE($5,renewal_date),
-     seats=COALESCE($6,seats), plan=COALESCE($7,plan), updated_at=NOW()
-     WHERE id=$8 RETURNING *`,
-    [name, category, vendor, monthly_cost, renewal_date, seats || null, plan || null, id]
+     seats=COALESCE($6,seats), plan=COALESCE($7,plan),
+     admin_email=COALESCE($8,admin_email), billing_cycle=COALESCE($9,billing_cycle),
+     updated_at=NOW()
+     WHERE id=$10 RETURNING *`,
+    [name, category, vendor, monthly_cost, renewal_date, seats || null, plan || null, admin_email || null, billing_cycle || null, id]
   );
   return rows[0];
 }

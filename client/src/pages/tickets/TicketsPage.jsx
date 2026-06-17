@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/tickets.js';
 import * as usersApi from '../../api/users.js';
 import { list as listEmployees } from '../../api/employees.js';
 import Modal from '../../components/common/Modal.jsx';
 import Badge from '../../components/common/Badge.jsx';
-import ActionMenu from '../../components/common/ActionMenu.jsx';
 import { useAuth } from '../../store/authStore.jsx';
 
 const EMPTY = { title: '', description: '', priority: 'MEDIUM', category: '', reporter_id: '', assignee_id: '' };
@@ -14,6 +13,14 @@ const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 const CATEGORIES = ['Hardware', 'Software', 'Access', 'Network', 'Other'];
 
 const P_DOT = { CRITICAL: '#050505', HIGH: '#581b4e', MEDIUM: '#6f2863', LOW: '#9ca3af' };
+
+// An OPEN ticket that was previously closed shows as REOPENED (display only).
+const displayStatus = (t) => (t.status === 'OPEN' && t.closed_at) ? 'REOPENED' : t.status;
+
+// Per-user "seen" tracking so opening a ticket clears its "new" badge until newer messages arrive.
+const tSeenKey = (id, uid) => `ticketSeen:${id}:${uid ?? 'anon'}`;
+const getTicketSeen = (id, uid) => Number(localStorage.getItem(tSeenKey(id, uid)) ?? -1);
+const setTicketSeen = (id, uid, n) => { try { localStorage.setItem(tSeenKey(id, uid), String(n)); } catch { /* ignore */ } };
 
 export default function TicketsPage() {
   const { user } = useAuth();
@@ -35,6 +42,25 @@ export default function TicketsPage() {
 
   const canSeeInternal = ['IT_ADMIN', 'IT_MANAGER'].includes(user?.role);
 
+  // KPI calculations (derived from all tickets, not the filtered view)
+  const allTickets = tickets ?? [];
+  const todayStr = new Date().toDateString();
+  const kpis = {
+    open:          allTickets.filter(t => t.status === 'OPEN').length,
+    inProgress:    allTickets.filter(t => t.status === 'IN_PROGRESS').length,
+    resolvedToday: allTickets.filter(t => t.resolved_at && new Date(t.resolved_at).toDateString() === todayStr).length,
+    avgResponse: (() => {
+      const resolved = allTickets.filter(t => t.resolved_at);
+      if (!resolved.length) return null;
+      const avgMs = resolved.reduce((sum, t) => sum + (new Date(t.resolved_at) - new Date(t.created_at)), 0) / resolved.length;
+      const mins = Math.round(avgMs / 60000);
+      if (mins < 60) return `${mins}m`;
+      const hrs = Math.round(mins / 60);
+      if (hrs < 24) return `${hrs}h`;
+      return `${Math.round(hrs / 24)}d`;
+    })(),
+  };
+
   const filtered = (tickets ?? []).filter(t => {
     const matchSearch   = `${t.title} ${t.category ?? ''}`.toLowerCase().includes(search.toLowerCase());
     const matchStatus   = filterStatus === 'ALL'   || t.status === filterStatus;
@@ -46,11 +72,32 @@ export default function TicketsPage() {
 
   async function openDetail(t) {
     setSelected(t); setMsgBody(''); setIsInternal(false); setModal('detail');
+    setTicketSeen(t.id, user?.id, t.unread || 0);   // opening = seen → clears the "new" badge
     const msgs = await api.messages(t.id);
     setMessages(msgs);
   }
 
   function close() { setModal(null); setSelected(null); setMessages([]); }
+
+  // Live-refresh the open conversation: poll every 10s and on tab focus, so
+  // replies from the employee appear without reopening/refreshing.
+  useEffect(() => {
+    if (modal !== 'detail' || !selected?.id) return;
+    let alive = true;
+    const refetch = async () => {
+      try { const msgs = await api.messages(selected.id); if (alive) setMessages(msgs); } catch { /* ignore */ }
+    };
+    const id = setInterval(refetch, 10000);
+    const onFocus = () => { if (document.visibilityState === 'visible') refetch(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [modal, selected?.id]);
 
   async function handleCreate() {
     if (!form.title.trim()) { setFormError('Title is required.'); return; }
@@ -78,6 +125,15 @@ export default function TicketsPage() {
     } catch (e) { alert(e.message); }
   }
 
+  async function handleStatusFromDetail(status) {
+    if (status === selected.status) return;
+    try {
+      await api.update(selected.id, { status });
+      setSelected(s => ({ ...s, status }));
+      reload();
+    } catch (e) { alert(e.message); }
+  }
+
   async function handleSendMessage() {
     if (!msgBody.trim()) return;
     setSaving(true);
@@ -89,10 +145,28 @@ export default function TicketsPage() {
     finally { setSaving(false); }
   }
 
-  const slaBreached = (t) => t.sla_deadline && new Date(t.sla_deadline) < Date.now() && !['RESOLVED', 'CLOSED'].includes(t.status);
-
   return (
     <div>
+
+      {/* KPI row */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 16 }}>
+        {[
+          { label: 'OPEN',           value: kpis.open,          color: 'var(--primary)' },
+          { label: 'IN PROGRESS',    value: kpis.inProgress,    color: '#d97706' },
+          { label: 'RESOLVED TODAY', value: kpis.resolvedToday, color: '#16a34a' },
+          { label: 'AVG RESPONSE',   value: kpis.avgResponse ?? '—', color: 'var(--text1)' },
+        ].map(k => (
+          <div key={k.label} className="section" style={{ margin: 0, padding: '18px 22px' }}>
+            <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '.8px', marginBottom: 6 }}>
+              {k.label}
+            </div>
+            <div style={{ fontSize: 28, fontWeight: 800, color: k.color, lineHeight: 1 }}>
+              {k.value}
+            </div>
+          </div>
+        ))}
+      </div>
+
       <div className="section">
         <div className="section-header">
           <i className="ti ti-ticket" style={{ color: 'var(--primary)', fontSize: 16 }} />
@@ -122,24 +196,28 @@ export default function TicketsPage() {
         <table>
           <thead>
             <tr>
-              {['Title', 'Priority', 'Status', 'Assigned To', 'Category', 'SLA', 'Created'].map(h => <th key={h}>{h}</th>)}
-              <th className="th-actions"></th>
+              {['Title', 'Raised By', 'Priority', 'Status', 'Assigned To', 'Category', 'Created'].map(h => <th key={h}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={8} className="empty-row">Loading…</td></tr>}
-            {!loading && filtered.length === 0 && <tr><td colSpan={8} className="empty-row">No tickets found.</td></tr>}
+            {loading && <tr><td colSpan={7} className="empty-row">Loading…</td></tr>}
+            {!loading && filtered.length === 0 && <tr><td colSpan={7} className="empty-row">No tickets found.</td></tr>}
             {filtered.map(t => (
-              <tr key={t.id} style={{ cursor: 'pointer', ...(slaBreached(t) ? { background: 'rgba(88,27,78,.06)' } : {}) }} onClick={() => openDetail(t)}>
+              <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => openDetail(t)}>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: P_DOT[t.priority] ?? '#9ca3af', flexShrink: 0 }} />
                     <span style={{ fontWeight: 600, fontSize: 12 }}>{t.title}</span>
-                    {slaBreached(t) && <span className="badge badge-red" style={{ fontSize: 9 }}>SLA</span>}
+                    {t.unread > 0 && t.unread !== getTicketSeen(t.id, user?.id) && <span className="badge badge-red" style={{ fontSize: 9 }}>{t.unread} new</span>}
                   </div>
                 </td>
+                <td>
+                  {t.reporter_name
+                    ? <span style={{ fontSize: 12, color: 'var(--text1)', fontWeight: 500 }}>{t.reporter_name}</span>
+                    : <span style={{ fontSize: 12, color: 'var(--text2)' }}>—</span>}
+                </td>
                 <td><Badge value={t.priority} /></td>
-                <td><Badge value={t.status} /></td>
+                <td><Badge value={displayStatus(t)} /></td>
                 <td>
                   {t.assignee_name
                     ? <span style={{ fontSize: 12, color: 'var(--text1)' }}>{t.assignee_name}</span>
@@ -147,33 +225,8 @@ export default function TicketsPage() {
                   }
                 </td>
                 <td>{t.category ?? '—'}</td>
-                <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: slaBreached(t) ? '#991b1b' : 'var(--text2)' }}>
-                  {t.sla_deadline ? new Date(t.sla_deadline).toLocaleDateString() : '—'}
-                </td>
                 <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>
                   {new Date(t.created_at).toLocaleDateString()}
-                </td>
-                <td className="td-actions" onClick={e => e.stopPropagation()}>
-                  <ActionMenu items={[
-                    { label: 'View Details', icon: 'ti-eye', onClick: () => openDetail(t) },
-                    { divider: true },
-                    { label: 'Assign to…', icon: 'ti-user-plus', disabled: true },
-                    ...(itStaff ?? []).map(s => ({
-                      label: s.full_name,
-                      icon: t.assignee_id === s.id ? 'ti-user-check' : 'ti-user',
-                      onClick: () => handleAssign(t.id, s.id),
-                    })),
-                    { label: 'Unassign', icon: 'ti-user-minus', onClick: () => handleAssign(t.id, null), disabled: !t.assignee_id },
-                    { divider: true },
-                    ...STATUSES
-                      .filter(s => s !== t.status && (s !== 'CLOSED' || t.status === 'RESOLVED'))
-                      .map(s => ({
-                        label: `→ ${s.replace('_', ' ')}`,
-                        icon: 'ti-arrow-right',
-                        onClick: () => handleStatusChange(t.id, s),
-                        disabled: ['RESOLVED', 'CLOSED'].includes(t.status),
-                      })),
-                  ]} />
                 </td>
               </tr>
             ))}
@@ -233,27 +286,44 @@ export default function TicketsPage() {
           <div className="modal-body">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
               <Badge value={selected.priority} />
-              <Badge value={selected.status} />
+              <Badge value={displayStatus(selected)} />
               {selected.category && <span className="chip">{selected.category}</span>}
-              {selected.sla_deadline && (
-                <span className="chip" style={slaBreached(selected) ? { color: '#991b1b', background: '#fee2e2' } : {}}>
-                  SLA: {new Date(selected.sla_deadline).toLocaleDateString()}
-                </span>
-              )}
             </div>
 
-            {/* Assignee row */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, padding: '10px 12px', background: 'var(--bg3)', borderRadius: 8 }}>
-              <i className="ti ti-user-circle" style={{ color: 'var(--primary)', fontSize: 15, flexShrink: 0 }} />
-              <span style={{ fontSize: 12, color: 'var(--text2)', flexShrink: 0 }}>Assigned to</span>
-              <select
-                value={selected.assignee_id ?? ''}
-                onChange={e => handleAssignFromDetail(e.target.value)}
-                style={{ flex: 1, padding: '5px 8px', fontSize: 12, minHeight: 'unset', height: 30, border: '1px solid var(--border)', borderRadius: 6, background: '#fff', color: '#111' }}
-              >
-                <option value="">Unassigned</option>
-                {(itStaff ?? []).map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
-              </select>
+            {/* Reporter row */}
+            {selected.reporter_name && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, padding: '8px 12px', background: 'var(--bg3)', borderRadius: 8 }}>
+                <i className="ti ti-user" style={{ color: 'var(--text2)', fontSize: 14, flexShrink: 0 }} />
+                <span style={{ fontSize: 12, color: 'var(--text2)', flexShrink: 0 }}>Raised by</span>
+                <span style={{ fontSize: 12, color: 'var(--text1)', fontWeight: 600 }}>{selected.reporter_name}</span>
+              </div>
+            )}
+
+            {/* Status + Assignee row */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: 'var(--bg3)', borderRadius: 8 }}>
+                <i className="ti ti-circle-check" style={{ color: 'var(--primary)', fontSize: 15, flexShrink: 0 }} />
+                <span style={{ fontSize: 12, color: 'var(--text2)', flexShrink: 0 }}>Status</span>
+                <select
+                  value={selected.status}
+                  onChange={e => handleStatusFromDetail(e.target.value)}
+                  style={{ flex: 1, padding: '5px 8px', fontSize: 12, minHeight: 'unset', height: 30, border: '1px solid var(--border)', borderRadius: 6, background: '#fff', color: '#111' }}
+                >
+                  {STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
+                </select>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: 'var(--bg3)', borderRadius: 8 }}>
+                <i className="ti ti-user-circle" style={{ color: 'var(--primary)', fontSize: 15, flexShrink: 0 }} />
+                <span style={{ fontSize: 12, color: 'var(--text2)', flexShrink: 0 }}>Assigned to</span>
+                <select
+                  value={selected.assignee_id ?? ''}
+                  onChange={e => handleAssignFromDetail(e.target.value)}
+                  style={{ flex: 1, padding: '5px 8px', fontSize: 12, minHeight: 'unset', height: 30, border: '1px solid var(--border)', borderRadius: 6, background: '#fff', color: '#111' }}
+                >
+                  <option value="">Unassigned</option>
+                  {(itStaff ?? []).map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                </select>
+              </div>
             </div>
 
             {selected.description && (

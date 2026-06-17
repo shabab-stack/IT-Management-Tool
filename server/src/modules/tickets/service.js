@@ -1,8 +1,6 @@
 import { pool } from '../../config/db.js';
 import { sendMail, ticketReplyEmail } from '../../services/email.js';
-
-// SLA deadlines by priority (hours)
-const SLA_HOURS = { CRITICAL: 4, HIGH: 8, MEDIUM: 24, LOW: 72 };
+import { canTransition } from './status.js';
 
 function kindForRole(role) {
   if (!role) return 'SYSTEM';
@@ -11,12 +9,24 @@ function kindForRole(role) {
 
 export async function list() {
   const { rows } = await pool.query(
-    `SELECT t.*, u.full_name AS assignee_name
+    `SELECT t.*,
+            u.full_name  AS assignee_name,
+            e.full_name  AS reporter_name,
+            -- "new for IT": employee messages that arrived after IT's last reply
+            (SELECT COUNT(*) FROM ticket_messages m
+              WHERE m.ticket_id = t.id
+                AND m.author_kind = 'EMPLOYEE'
+                AND m.created_at > COALESCE(
+                      (SELECT MAX(m2.created_at) FROM ticket_messages m2
+                        WHERE m2.ticket_id = t.id AND m2.author_kind = 'IT'),
+                      '-infinity'::timestamptz)
+            ) AS unread
      FROM tickets t
-     LEFT JOIN users u ON u.id = t.assignee_id
+     LEFT JOIN users     u ON u.id = t.assignee_id
+     LEFT JOIN employees e ON e.id = t.reporter_id
      ORDER BY t.created_at DESC`
   );
-  return rows;
+  return rows.map(r => ({ ...r, unread: Number(r.unread) }));
 }
 
 export async function getById(id) {
@@ -40,17 +50,25 @@ export async function messages(ticketId, user) {
 
 export async function create(data, user) {
   const { title, description, priority = 'MEDIUM', category, reporter_id, assignee_id } = data;
-  const slaDeadline = new Date(Date.now() + (SLA_HOURS[priority] ?? 24) * 60 * 60 * 1000);
   const { rows } = await pool.query(
-    `INSERT INTO tickets (title, description, priority, category, reporter_id, assignee_id, sla_deadline)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [title, description, priority, category, reporter_id, assignee_id, slaDeadline]
+    `INSERT INTO tickets (title, description, priority, category, reporter_id, assignee_id)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [title, description, priority, category, reporter_id, assignee_id]
   );
   return rows[0];
 }
 
 export async function update(id, data, user) {
   const { status, assignee_id, priority } = data;
+  // FR-TKT-03: validate the status transition against the ticket's current state.
+  if (status) {
+    const current = await getById(id); // throws 404 if the ticket is missing
+    if (!canTransition(current.status, status)) {
+      const e = new Error(`Illegal status transition: ${current.status} → ${status}`);
+      e.status = 400;
+      throw e;
+    }
+  }
   const now = new Date();
   const resolvedAt = status === 'RESOLVED' ? now : null;
   const closedAt   = status === 'CLOSED'   ? now : null;

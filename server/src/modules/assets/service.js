@@ -50,6 +50,10 @@ export async function update(id, data) {
 
 export async function assign(assetId, employeeId, actorId) {
   const before = await getById(assetId);
+  // FR-ASSET-03: RETIRED is terminal — a retired asset must be restored before reuse.
+  if (before.status === 'RETIRED') {
+    const e = new Error('Cannot assign a retired asset. Restore it first.'); e.status = 400; throw e;
+  }
   // Close previous open assignment
   await pool.query(`UPDATE asset_assignments SET unassigned_at=NOW() WHERE asset_id=$1 AND unassigned_at IS NULL`, [assetId]);
   const { rows: [aa] } = await pool.query(
