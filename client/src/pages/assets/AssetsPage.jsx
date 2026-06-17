@@ -85,6 +85,20 @@ function QrBox({ assetId, onClick }) {
   );
 }
 
+// Type chips for an asset. For accessories the sub-type IS the item (Mouse, Keyboard…),
+// so show just that instead of a redundant "Accessory" + "Mouse" pair that wastes space.
+function AssetTypeChips({ asset }) {
+  if (asset.asset_type === 'Accessory' && asset.subcategory) {
+    return <span className="chip">{asset.subcategory}</span>;
+  }
+  return (
+    <>
+      <span className="chip">{asset.asset_type}</span>
+      {asset.subcategory && <span className="chip" style={{ marginLeft: 4, background: 'var(--primary-soft)', color: 'var(--primary)' }}>{asset.subcategory}</span>}
+    </>
+  );
+}
+
 /* ── helpers ────────────────────────────────────────────── */
 function daysUntil(dateStr) {
   if (!dateStr) return null;
@@ -547,8 +561,7 @@ export default function AssetsPage() {
                       {a.model && <div className="av-sub">{a.model}</div>}
                     </td>
                     <td>
-                      <span className="chip">{a.asset_type}</span>
-                      {a.subcategory && <span className="chip" style={{ marginLeft: 4, background: 'var(--primary-soft)', color: 'var(--primary)' }}>{a.subcategory}</span>}
+                      <AssetTypeChips asset={a} />
                     </td>
                     <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.serial_number ?? '—'}</td>
                     <td>{a.location ? <span className="chip">{a.location}</span> : '—'}</td>
@@ -624,8 +637,7 @@ export default function AssetsPage() {
                   </td>
                   <td>{a.location ? <span className="chip">{a.location}</span> : <span style={{ color: 'var(--text2)' }}>—</span>}</td>
                   <td>
-                    <span className="chip">{a.asset_type}</span>
-                    {a.subcategory && <span className="chip" style={{ marginLeft: 4, background: 'var(--primary-soft)', color: 'var(--primary)' }}>{a.subcategory}</span>}
+                    <AssetTypeChips asset={a} />
                   </td>
                   <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>
                     {a.purchase_cost ? `€${Number(a.purchase_cost).toLocaleString()}` : '—'}
