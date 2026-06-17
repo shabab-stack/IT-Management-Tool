@@ -139,6 +139,16 @@ export function inviteEmail({ employee, setupUrl }) {
     <p style="font-size:12px;color:#888">This link expires in 7 days. If you didn't expect this, you can ignore this email.</p>`);
 }
 
+// Sent after a visitor self-registers on the portal.
+export function welcomeEmail({ user, portalUrl }) {
+  return shell('Welcome to the IT portal', `
+    <p>Hi <strong>${user.full_name}</strong>,</p>
+    <p>Your account on the Murzilli IT portal is ready. You can view the devices and software assigned to you, raise support tickets, and request equipment — all in one place.</p>
+    <p>You're signed in with <strong>${user.email}</strong>.</p>
+    <p><a href="${portalUrl}/my" style="display:inline-block;background:#581b4e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700">Open My Workspace</a></p>
+    <p style="font-size:12px;color:#888">If you didn't create this account, please contact your IT team.</p>`);
+}
+
 const STAFF_ROLE_BLURB = {
   IT_ADMIN:   'full administrator access — user management, every module, and the audit log',
   IT_MANAGER: 'manager access — all day-to-day operations: assets, people, lifecycle, tickets and reviews',

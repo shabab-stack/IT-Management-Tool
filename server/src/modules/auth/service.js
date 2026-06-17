@@ -108,6 +108,61 @@ export async function listITStaff() {
   return rows;
 }
 
+/**
+ * Public self-signup: create an active READ_ONLY login (+ an employee record so the
+ * self-service portal resolves their data), email a welcome note, and log them in.
+ */
+export async function register({ full_name, email, password }, ip, userAgent) {
+  const name = (full_name ?? '').trim();
+  const cleanEmail = (email ?? '').trim().toLowerCase();
+  if (!name || !cleanEmail || !password) {
+    const e = new Error('Full name, email and password are required.'); e.status = 400; throw e;
+  }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
+    const e = new Error('Please enter a valid email address.'); e.status = 400; throw e;
+  }
+  if (password.length < 8) {
+    const e = new Error('Password must be at least 8 characters.'); e.status = 400; throw e;
+  }
+
+  const { rows: [existing] } = await pool.query('SELECT id FROM users WHERE email=$1', [cleanEmail]);
+  if (existing) {
+    const e = new Error('An account with this email already exists. Try signing in instead.'); e.status = 409; throw e;
+  }
+
+  const password_hash = await bcrypt.hash(password, 12);
+  const { rows: [user] } = await pool.query(
+    `INSERT INTO users (email, password_hash, full_name, role, is_active)
+     VALUES ($1,$2,$3,'READ_ONLY',TRUE)
+     RETURNING id, email, full_name, role`,
+    [cleanEmail, password_hash, name]
+  );
+
+  // Link to an employee record (create one if this email isn't an employee yet) so /my works.
+  const { rows: [emp] } = await pool.query(
+    `SELECT id FROM employees WHERE lower(email)=lower($1) AND deleted_at IS NULL`, [cleanEmail]
+  );
+  if (!emp) {
+    await pool.query(`INSERT INTO employees (full_name, email, status) VALUES ($1,$2,'ACTIVE')`, [name, cleanEmail]);
+  }
+
+  const { sendMail, welcomeEmail } = await import('../../services/email.js');
+  const portalUrl = process.env.CLIENT_URL ?? 'http://localhost:5173';
+  await sendMail({
+    to: cleanEmail,
+    subject: 'Welcome to the Murzilli IT portal',
+    html: welcomeEmail({ user, portalUrl }),
+  }).catch(err => console.error('Welcome email failed:', err.message));
+
+  // Log them straight in.
+  await pool.query(`INSERT INTO auth_events (user_id, event_type, ip_address, user_agent) VALUES ($1,'LOGIN',$2,$3)`, [user.id, ip, userAgent]);
+  await logAudit({ userId: user.id, action: 'REGISTER', entity: 'auth', entityId: user.id, ip }).catch(() => {});
+  const family = crypto.randomUUID();
+  const accessToken = issueAccess(user);
+  const refreshToken = await issueRefresh(user.id, family);
+  return { accessToken, refreshToken };
+}
+
 export async function createUser({ email, password, full_name, role }) {
   if (!email || !password || !full_name || !role) {
     const e = new Error('email, password, full_name and role are required'); e.status = 400; throw e;

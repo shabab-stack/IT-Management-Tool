@@ -1,6 +1,7 @@
 import { api } from './client.js';
 
 export const login      = (email, password) => api.post('/auth/login', { email, password });
+export const register   = (data)            => api.post('/auth/register', data);
 export const logout     = ()                => api.post('/auth/logout');
 export const refresh    = ()                => api.post('/auth/refresh');
 export const me         = ()                => api.get('/auth/me');

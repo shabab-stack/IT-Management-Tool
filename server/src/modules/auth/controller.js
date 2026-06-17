@@ -19,6 +19,16 @@ export async function login(req, res, next) {
   } catch (err) { next(err); }
 }
 
+export async function register(req, res, next) {
+  try {
+    const { accessToken, refreshToken } = await service.register(req.body, req.ip, req.headers['user-agent']);
+    res
+      .cookie('refreshToken', refreshToken, REFRESH_COOKIE)
+      .status(201)
+      .json({ accessToken });
+  } catch (err) { next(err); }
+}
+
 export async function refresh(req, res, next) {
   try {
     const token = req.cookies.refreshToken;

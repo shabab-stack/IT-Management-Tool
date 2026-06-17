@@ -21,6 +21,41 @@ const hashToken = (raw) => crypto.createHash('sha256').update(raw).digest('hex')
 beforeEach(resetDb);
 afterAll(() => pool.end());
 
+describe('POST /api/auth/register (public self-signup)', () => {
+  it('creates an active READ_ONLY login + employee record, logs them in, and is reusable in /my', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'New Joiner', email: 'joiner@corp.test', password: 'Secret123!' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.accessToken).toEqual(expect.any(String));
+    expect(res.headers['set-cookie'].join()).toMatch(/refreshToken=/);
+
+    const { rows: [u] } = await pool.query('SELECT role, is_active FROM users WHERE email=$1', ['joiner@corp.test']);
+    expect(u).toMatchObject({ role: 'READ_ONLY', is_active: true });
+    const { rows: [e] } = await pool.query('SELECT status FROM employees WHERE email=$1 AND deleted_at IS NULL', ['joiner@corp.test']);
+    expect(e).toMatchObject({ status: 'ACTIVE' });
+  });
+
+  it('rejects a duplicate email (409)', async () => {
+    await createUser({ email: 'taken@corp.test', password: 'Secret123!' });
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'Dup', email: 'taken@corp.test', password: 'Secret123!' });
+    expect(res.status).toBe(409);
+  });
+
+  it('rejects a short password (400)', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'Shorty', email: 'shorty@corp.test', password: '123' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a malformed email (400)', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ full_name: 'Bad', email: 'not-an-email', password: 'Secret123!' });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('POST /api/auth/login (FR-AUTH-01, FR-AUTH-02)', () => {
   it('returns an access token and sets an HTTP-only refresh cookie for valid credentials', async () => {
     const user = await createUser({ email: 'admin@it.local', password: 'Secret123!' });
