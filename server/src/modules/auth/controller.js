@@ -83,6 +83,11 @@ export async function inviteEmployee(req, res, next) {
   catch (err) { next(err); }
 }
 
+export async function promoteToStaff(req, res, next) {
+  try { res.status(201).json(await service.promoteToStaff(req.body)); }
+  catch (err) { next(err); }
+}
+
 export async function setPassword(req, res, next) {
   try { res.json(await service.setPassword(req.body.token, req.body.password)); }
   catch (err) { next(err); }
