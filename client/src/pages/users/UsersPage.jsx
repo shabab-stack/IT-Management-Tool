@@ -197,7 +197,6 @@ export default function UsersPage() {
                   <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{new Date(u.created_at).toLocaleDateString()}</td>
                   <td className="td-actions">
                     <ActionMenu items={[
-                      { label: 'Edit',                 icon: 'ti-pencil',      onClick: () => openEdit(u) },
                       { label: 'Unlock',               icon: 'ti-lock-open',   onClick: () => handleUnlock(u), disabled: !isLocked || isMe },
                       { divider: true },
                       { label: 'Revert to read-only',  icon: 'ti-arrow-down',  onClick: () => handleRevertToReadOnly(u), disabled: isMe },
