@@ -168,7 +168,7 @@ export default function EmployeeProfilePage() {
             )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
               {emp.department && <span className="chip"><i className="ti ti-building" style={{ fontSize: 11 }} /> {emp.department}</span>}
-              {emp.work_location && <span className="chip"><i className="ti ti-map-pin" style={{ fontSize: 11 }} /> {emp.work_location}</span>}
+              {emp.work_location && <span className="chip"><i className={`ti ${emp.work_location === 'Remote' ? 'ti-home' : 'ti-map-pin'}`} style={{ fontSize: 11 }} /> {emp.work_location}</span>}
               {emp.start_date && <span className="chip"><i className="ti ti-calendar" style={{ fontSize: 11 }} /> Started {emp.start_date.slice(0, 10)}</span>}
             </div>
           </div>

@@ -294,7 +294,7 @@ export default function EmployeesPage() {
                 <td>{emp.job_title ?? '—'}</td>
                 <td>
                   {emp.work_location
-                    ? <span className="chip"><i className="ti ti-map-pin" style={{ fontSize: 10 }} /> {emp.work_location}</span>
+                    ? <span className="chip"><i className={`ti ${emp.work_location === 'Remote' ? 'ti-home' : 'ti-map-pin'}`} style={{ fontSize: 10 }} /> {emp.work_location}</span>
                     : <span style={{ color: 'var(--text2)' }}>—</span>}
                 </td>
                 <td>
