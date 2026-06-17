@@ -16,10 +16,11 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const DEPARTMENTS = ['Engineering', 'Design', 'Product', 'Marketing', 'Sales', 'Operations', 'Finance', 'IT', 'HR', 'Legal'];
 const LOCATIONS   = ['London', 'Dubai', 'Budapest', 'Lahore', 'Remote'];
 const EMPTY_FORM  = { first_name: '', last_name: '', email: '', department: 'Engineering', job_title: '', start_date: '', work_location: '', tool_ids: [] };
+// Offboarding is a Lifecycle action only (it records lifecycle events + releases devices),
+// so the inline status dropdown here only flips between Active and Inactive.
 const STATUS_OPTIONS = [
   { value: 'ACTIVE',     icon: 'ti-circle-check' },
   { value: 'INACTIVE',   icon: 'ti-circle-pause' },
-  { value: 'OFFBOARDED', icon: 'ti-circle-x' },
 ];
 
 export default function EmployeesPage() {
@@ -172,23 +173,18 @@ export default function EmployeesPage() {
   }
 
   // Inline status change from the table (without opening the edit modal).
-  // Setting OFFBOARDED performs the full offboard (archive + return devices),
-  // so the person moves to the Offboarded view — matching the Delete action.
+  // Active ⇄ Inactive only. Offboarding lives in Lifecycle (it records lifecycle
+  // events and returns devices) — it's intentionally not available from here.
   async function handleStatusChange(emp, status) {
     if (status === emp.status) return;
-    const offboarding = status === 'OFFBOARDED';
     const ok = await confirm({
-      title: offboarding ? 'Offboard employee' : 'Change status',
-      message: offboarding
-        ? `Offboard ${emp.full_name}? This archives them and returns any assigned devices to the available pool.`
-        : `Change ${emp.full_name}'s status to ${status}?`,
-      confirmLabel: offboarding ? 'Offboard' : `Set ${status}`,
-      danger: offboarding,
+      title: 'Change status',
+      message: `Change ${emp.full_name}'s status to ${status}?`,
+      confirmLabel: `Set ${status}`,
     });
     if (!ok) return;
     try {
-      if (offboarding) await api.remove(emp.id);          // soft-delete + release devices → Offboarded view
-      else             await api.update(emp.id, { status });
+      await api.update(emp.id, { status });
       reload(); reloadOffboarded();
     } catch (e) { alert(e.message); }
   }
