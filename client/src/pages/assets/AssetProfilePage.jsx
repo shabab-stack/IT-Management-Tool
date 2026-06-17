@@ -33,6 +33,7 @@ export default function AssetProfilePage() {
   const [asset,     setAsset]     = useState(null);
   const [employees, setEmployees] = useState([]);
   const [allAssets, setAllAssets] = useState([]);
+  const [history,   setHistory]   = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [err,       setErr]       = useState(null);
 
@@ -45,11 +46,13 @@ export default function AssetProfilePage() {
   const [qrOpen,       setQrOpen]       = useState(false);
 
   useEffect(() => {
-    Promise.all([api.getById(id), listEmployees(), api.list()])
-      .then(([a, emps, assets]) => { setAsset(a); setEmployees(emps ?? []); setAllAssets(assets ?? []); })
+    Promise.all([api.getById(id), listEmployees(), api.list(), api.history(id)])
+      .then(([a, emps, assets, hist]) => { setAsset(a); setEmployees(emps ?? []); setAllAssets(assets ?? []); setHistory(hist ?? []); })
       .catch(e => setErr(e.message))
       .finally(() => setLoading(false));
   }, [id]);
+
+  const reloadHistory = () => api.history(id).then(h => setHistory(h ?? [])).catch(() => {});
 
   function openEdit() {
     setForm({
@@ -84,7 +87,7 @@ export default function AssetProfilePage() {
     setSaving(true); setFormError('');
     try {
       const updated = assignEmpId === '__UNASSIGN__' ? await api.unassign(id) : await api.assign(id, assignEmpId);
-      setAsset(updated); closeModal();
+      setAsset(updated); reloadHistory(); closeModal();
     } catch (e) { setFormError(e.message); }
     finally { setSaving(false); }
   }
@@ -286,6 +289,53 @@ export default function AssetProfilePage() {
               </a>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Custody history — every person who has held this asset, newest first */}
+      <div className="section">
+        <div className="section-header">
+          <i className="ti ti-history" style={{ color: 'var(--primary)', fontSize: 15 }} />
+          <div className="section-title">Custody History</div>
+          <div className="section-sub">Who has held this asset over time</div>
+        </div>
+        <div style={{ padding: '8px 20px 18px' }}>
+          {history.length === 0 ? (
+            <div style={{ padding: '20px 0', textAlign: 'center', color: 'var(--text2)', fontSize: 13 }}>
+              <i className="ti ti-history-off" style={{ fontSize: 26, display: 'block', marginBottom: 8, opacity: 0.5 }} />
+              This asset has never been assigned.
+            </div>
+          ) : (
+            <div style={{ position: 'relative' }}>
+              {history.map((h, i) => {
+                const current = !h.unassigned_at;
+                const fmt = (d) => d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+                const span = `${fmt(h.assigned_at)} → ${current ? 'present' : fmt(h.unassigned_at)}`;
+                return (
+                  <div key={h.id} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '12px 0', borderBottom: i < history.length - 1 ? '1px solid var(--border)' : 'none' }}>
+                    <div style={{ width: 34, height: 34, borderRadius: '50%', flexShrink: 0, background: current ? 'var(--primary)' : 'var(--border)', color: current ? '#fff' : 'var(--text2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700 }}>
+                      {(h.employee_name?.[0] ?? '?').toUpperCase()}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        {h.employee_id ? (
+                          <button onClick={() => navigate(`/employees/${h.employee_id}`)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 700, fontSize: 13.5, color: 'var(--text1)' }}>
+                            {h.employee_name ?? 'Unknown'}
+                          </button>
+                        ) : (
+                          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text2)' }}>{h.employee_name ?? 'Removed employee'}</span>
+                        )}
+                        {current && <span className="badge badge-green" style={{ fontSize: 10 }}>Current holder</span>}
+                        {h.employee_department && <span style={{ fontSize: 11, color: 'var(--text2)' }}>· {h.employee_department}</span>}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 3, fontFamily: "'IBM Plex Mono',monospace" }}>{span}</div>
+                      {h.note && <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 4, fontStyle: 'italic' }}>{h.note}</div>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 

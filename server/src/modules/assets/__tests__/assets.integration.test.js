@@ -164,6 +164,33 @@ describe('Asset lifecycle (FR-ASSET-03/06)', () => {
   });
 });
 
+describe('Asset custody history', () => {
+  it('returns every assignment newest-first with the current holder open', async () => {
+    const asset = await createAsset();
+    const first = await createEmployee();
+    const second = await createEmployee();
+
+    await request(app).patch(`/api/assets/${asset.id}/assign`).set(...bearer(adminToken)).send({ employeeId: first.id });
+    await request(app).patch(`/api/assets/${asset.id}/assign`).set(...bearer(adminToken)).send({ employeeId: second.id });
+
+    const res = await request(app).get(`/api/assets/${asset.id}/history`).set(...bearer(adminToken));
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    // newest first: the current holder, still open
+    expect(res.body[0].employee_id).toBe(second.id);
+    expect(res.body[0].employee_name).toBe(second.full_name);
+    expect(res.body[0].unassigned_at).toBeNull();
+    // the prior holder's record was closed
+    expect(res.body[1].employee_id).toBe(first.id);
+    expect(res.body[1].unassigned_at).not.toBeNull();
+  });
+
+  it('404s for a missing asset', async () => {
+    const res = await request(app).get('/api/assets/00000000-0000-0000-0000-000000000000/history').set(...bearer(adminToken));
+    expect(res.status).toBe(404);
+  });
+});
+
 describe('Cost-by-location report (FR-ASSET-07)', () => {
   it('sums purchase_cost grouped by location', async () => {
     await createAsset({ serial_number: 'L1', location: 'London', purchase_cost: 1000 });
