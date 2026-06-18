@@ -434,13 +434,37 @@ function GroupsTab() {
   );
 }
 
+// Compact access snapshot: licenses · groups · shared mailboxes.
+function AccessCounts({ r }) {
+  return (
+    <span style={{ display: 'inline-flex', gap: 12, fontSize: 11, color: 'var(--text2)' }}>
+      <span title="M365 licenses"><i className="ti ti-certificate" style={{ fontSize: 12 }} /> {r.license_count ?? 0}</span>
+      <span title="Security groups"><i className="ti ti-users" style={{ fontSize: 12 }} /> {r.group_count ?? 0}</span>
+      <span title="Shared mailboxes" style={{ color: (r.mailbox_count ?? 0) > 0 ? '#92400e' : 'var(--text2)' }}><i className="ti ti-mail" style={{ fontSize: 12 }} /> {r.mailbox_count ?? 0}</span>
+    </span>
+  );
+}
+
 function ReviewsTab() {
   const { data: reviews, loading, error, reload } = useAsync(api.listReviews);
   const { data: employees } = useAsync(listEmployees);
   const [modal, setModal]       = useState(null);
   const [form, setForm]         = useState({ employee_id: '', risk_score: '' });
+  const [summary, setSummary]   = useState(null);   // selected employee's access snapshot
   const [saving, setSaving]     = useState(false);
   const [formError, setFormError] = useState('');
+
+  // When an employee is picked, pull their access snapshot and pre-fill the suggested score.
+  async function pickEmployee(employee_id) {
+    setForm({ employee_id, risk_score: '' });
+    setSummary(null);
+    if (!employee_id) return;
+    try {
+      const s = await api.accessSummary(employee_id);
+      setSummary(s);
+      setForm(f => ({ ...f, risk_score: String(s.suggested_risk_score) }));
+    } catch { /* ignore — score stays manual */ }
+  }
 
   async function handleCreate() {
     if (!form.employee_id) { setFormError('Select an employee.'); return; }
@@ -460,22 +484,26 @@ function ReviewsTab() {
       <div className="section-header">
         <i className="ti ti-shield-check" style={{ color: 'var(--primary)', fontSize: 16 }} />
         <div className="section-title">Access Reviews</div>
-        <div className="section-sub">{(reviews ?? []).length} reviews</div>
+        <div className="section-sub">{(reviews ?? []).length} reviews · certify who has access to what</div>
         <div className="section-actions">
-          <button className="btn btn-primary" onClick={() => { setForm({ employee_id: '', risk_score: '' }); setFormError(''); setModal('create'); }}>
+          <button className="btn btn-primary" onClick={() => { setForm({ employee_id: '', risk_score: '' }); setSummary(null); setFormError(''); setModal('create'); }}>
             <i className="ti ti-plus" /> New Review
           </button>
         </div>
       </div>
       {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
       <table>
-        <thead><tr>{['Employee', 'Risk Score', 'Decision', 'Reviewed'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
+        <thead><tr>{['Employee', 'Access', 'Risk Score', 'Decision', 'Reviewed'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
         <tbody>
-          {loading && <tr><td colSpan={5} className="empty-row">Loading…</td></tr>}
-          {!loading && (reviews ?? []).length === 0 && <tr><td colSpan={5} className="empty-row">No reviews yet.</td></tr>}
+          {loading && <tr><td colSpan={6} className="empty-row">Loading…</td></tr>}
+          {!loading && (reviews ?? []).length === 0 && <tr><td colSpan={6} className="empty-row">No reviews yet.</td></tr>}
           {(reviews ?? []).map(r => (
             <tr key={r.id}>
-              <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{r.employee_id.slice(0, 8)}…</td>
+              <td>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{r.employee_name ?? '—'}</div>
+                {r.employee_department && <div style={{ fontSize: 11, color: 'var(--text2)' }}>{r.employee_department}</div>}
+              </td>
+              <td><AccessCounts r={r} /></td>
               <td>
                 {r.risk_score != null
                   ? <span style={{ fontWeight: 700, color: r.risk_score >= 70 ? '#991b1b' : r.risk_score >= 40 ? '#92400e' : 'var(--primary-3)', fontFamily: "'IBM Plex Mono',monospace" }}>{r.risk_score}</span>
@@ -486,7 +514,11 @@ function ReviewsTab() {
                   ? <Badge value={r.decision} />
                   : <span style={{ color: 'var(--text2)', fontSize: 12 }}>Pending</span>}
               </td>
-              <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{r.reviewed_at ? new Date(r.reviewed_at).toLocaleDateString() : '—'}</td>
+              <td style={{ fontSize: 11, color: 'var(--text2)' }}>
+                {r.reviewed_at
+                  ? <>{new Date(r.reviewed_at).toLocaleDateString()}{r.reviewer_name && <div>by {r.reviewer_name}</div>}</>
+                  : '—'}
+              </td>
               <td className="td-actions">
                 <ActionMenu items={[
                   { label: 'Approve', icon: 'ti-check',  onClick: () => handleDecision(r.id, 'APPROVED'), disabled: !!r.decision },
@@ -502,13 +534,27 @@ function ReviewsTab() {
         <Modal title="New Access Review" onClose={() => setModal(null)}>
           <div className="modal-body">
             {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
+            <p style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 14, lineHeight: 1.5 }}>
+              Certify an employee’s M365 access. Pick the person to see what they can access and a suggested risk score, then Approve or Flag the review.
+            </p>
             <div className="form-group">
               <label>Employee</label>
-              <select value={form.employee_id} onChange={e => setForm(f => ({ ...f, employee_id: e.target.value }))}>
+              <select value={form.employee_id} onChange={e => pickEmployee(e.target.value)}>
                 <option value="">Select…</option>
                 {(employees ?? []).map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
               </select>
             </div>
+            {summary && (
+              <div style={{ background: 'var(--bg3)', borderRadius: 8, padding: '12px 14px', marginBottom: 14, fontSize: 12, color: 'var(--text1)' }}>
+                <div style={{ marginBottom: 6, fontWeight: 600 }}>Current access</div>
+                <div style={{ display: 'flex', gap: 16, color: 'var(--text2)' }}>
+                  <span><i className="ti ti-certificate" /> {summary.license_count} licenses</span>
+                  <span><i className="ti ti-users" /> {summary.group_count} groups</span>
+                  <span style={{ color: summary.mailbox_count > 0 ? '#92400e' : 'var(--text2)' }}><i className="ti ti-mail" /> {summary.mailbox_count} shared mailboxes</span>
+                </div>
+                <div style={{ marginTop: 8, fontSize: 11 }}>Suggested risk score: <strong>{summary.suggested_risk_score}</strong> (you can adjust below)</div>
+              </div>
+            )}
             <div className="form-group">
               <label>Risk Score (0–100)</label>
               <input type="number" min="0" max="100" value={form.risk_score} onChange={e => setForm(f => ({ ...f, risk_score: e.target.value }))} />

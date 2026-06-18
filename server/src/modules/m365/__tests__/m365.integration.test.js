@@ -100,6 +100,36 @@ describe('Access review (FR-M365-04)', () => {
       .send({ decision: 'FLAGGED' });
     expect(res.body.decision).toBe('FLAGGED');
   });
+
+  it('lists reviews enriched with the employee name and their access counts', async () => {
+    const emp = await createEmployee();
+    await request(app).post('/api/m365/licenses').set(...bearer(adminToken)).send({ employee_id: emp.id, license_type: 'E3' });
+    const box = (await request(app).post('/api/m365/groups').set(...bearer(adminToken)).send({ name: 'Shared-AR', type: 'SHARED_MAILBOX' })).body;
+    await request(app).post(`/api/m365/groups/${box.id}/members`).set(...bearer(adminToken)).send({ employeeId: emp.id });
+    await request(app).post('/api/m365/access-reviews').set(...bearer(adminToken)).send({ employee_id: emp.id, risk_score: 50 });
+
+    const list = (await request(app).get('/api/m365/access-reviews').set(...bearer(adminToken))).body;
+    const row = list.find(r => r.employee_id === emp.id);
+    expect(row.employee_name).toBe(emp.full_name);
+    expect(Number(row.license_count)).toBe(1);
+    expect(Number(row.mailbox_count)).toBe(1);
+  });
+
+  it('returns an access summary with a suggested risk score (shared mailbox raises it)', async () => {
+    const emp = await createEmployee();
+    const box = (await request(app).post('/api/m365/groups').set(...bearer(adminToken)).send({ name: 'Shared-Sum', type: 'SHARED_MAILBOX' })).body;
+    await request(app).post(`/api/m365/groups/${box.id}/members`).set(...bearer(adminToken)).send({ employeeId: emp.id });
+
+    const res = await request(app).get(`/api/m365/access-reviews/summary/${emp.id}`).set(...bearer(adminToken));
+    expect(res.status).toBe(200);
+    expect(res.body.mailbox_count).toBe(1);
+    expect(res.body.suggested_risk_score).toBe(35); // 10 base + 1 mailbox * 25
+  });
+
+  it('404s an access summary for an unknown employee', async () => {
+    const res = await request(app).get('/api/m365/access-reviews/summary/00000000-0000-0000-0000-000000000000').set(...bearer(adminToken));
+    expect(res.status).toBe(404);
+  });
 });
 
 describe('RBAC on m365 (FR-AUTH-03)', () => {

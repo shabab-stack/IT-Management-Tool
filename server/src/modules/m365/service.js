@@ -59,8 +59,47 @@ export async function removeMember(groupId, employeeId) {
 }
 
 export async function listReviews() {
-  const { rows } = await pool.query(`SELECT * FROM access_reviews ORDER BY created_at DESC`);
+  const { rows } = await pool.query(
+    `SELECT ar.*,
+            e.full_name  AS employee_name,
+            e.department AS employee_department,
+            e.email      AS employee_email,
+            u.full_name  AS reviewer_name,
+            (SELECT count(*) FROM m365_licenses ml WHERE ml.employee_id = ar.employee_id AND ml.revoked_at IS NULL) AS license_count,
+            (SELECT count(*) FROM m365_group_members m JOIN m365_groups g ON g.id = m.group_id
+              WHERE m.employee_id = ar.employee_id AND m.removed_at IS NULL AND g.type = 'GROUP') AS group_count,
+            (SELECT count(*) FROM m365_group_members m JOIN m365_groups g ON g.id = m.group_id
+              WHERE m.employee_id = ar.employee_id AND m.removed_at IS NULL AND g.type = 'SHARED_MAILBOX') AS mailbox_count
+       FROM access_reviews ar
+       JOIN employees e ON e.id = ar.employee_id
+       LEFT JOIN users u ON u.id = ar.reviewer_id
+      ORDER BY ar.created_at DESC`
+  );
   return rows;
+}
+
+/**
+ * Snapshot of an employee's M365 access plus a suggested risk score, used to pre-fill
+ * a new access review. Shared-mailbox access is the main risk driver (it's the
+ * "privileged" access the quarterly review is meant to certify).
+ */
+export async function accessSummary(employeeId) {
+  const { rows: [e] } = await pool.query(`SELECT id, full_name FROM employees WHERE id=$1 AND deleted_at IS NULL`, [employeeId]);
+  if (!e) { const err = new Error('Employee not found'); err.status = 404; throw err; }
+
+  const { rows: [c] } = await pool.query(
+    `SELECT
+       (SELECT count(*) FROM m365_licenses ml WHERE ml.employee_id=$1 AND ml.revoked_at IS NULL) AS license_count,
+       (SELECT count(*) FROM m365_group_members m JOIN m365_groups g ON g.id=m.group_id
+         WHERE m.employee_id=$1 AND m.removed_at IS NULL AND g.type='GROUP') AS group_count,
+       (SELECT count(*) FROM m365_group_members m JOIN m365_groups g ON g.id=m.group_id
+         WHERE m.employee_id=$1 AND m.removed_at IS NULL AND g.type='SHARED_MAILBOX') AS mailbox_count`,
+    [employeeId]
+  );
+  const license_count = Number(c.license_count), group_count = Number(c.group_count), mailbox_count = Number(c.mailbox_count);
+  // Heuristic: shared mailboxes weigh most, then groups, then licenses.
+  const suggested_risk_score = Math.min(100, 10 + mailbox_count * 25 + group_count * 8 + license_count * 5);
+  return { employee_id: employeeId, license_count, group_count, mailbox_count, suggested_risk_score };
 }
 
 export async function createReview({ employee_id, risk_score }) {

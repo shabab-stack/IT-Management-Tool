@@ -20,6 +20,7 @@ router.delete('/groups/:id/members/:employeeId', authorize('write'), ctrl.remove
 
 // FR-M365-03/04 access review
 router.get('/access-reviews', authorize('read'), ctrl.listReviews);
+router.get('/access-reviews/summary/:employeeId', authorize('read'), ctrl.accessSummary);
 router.post('/access-reviews', authorize('write'), ctrl.createReview);
 router.patch('/access-reviews/:id', authorize('write'), ctrl.submitReview);
 
