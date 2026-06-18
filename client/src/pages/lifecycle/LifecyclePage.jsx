@@ -52,9 +52,15 @@ export default function LifecyclePage() {
   async function handleOnboard() {
     if (!empId) { setFormError('Select an employee.'); return; }
     const emp = (employees ?? []).find(e => e.id === empId);
+    // Show the totals they'll end up with (existing + newly selected), so the count
+    // isn't misleading when tools/devices were already granted before onboarding.
+    const existingDevices = (assets ?? []).filter(a => a.assigned_to === empId && a.status !== 'RETIRED').length;
+    const existingTools   = (emp?.tool_ids ?? []).filter(Boolean).length;
+    const totalDevices = existingDevices + assetIds.length;
+    const totalTools   = existingTools + toolIds.length;
     const ok = await confirm({
       title: 'Confirm onboarding',
-      message: `Onboard ${emp?.full_name ?? 'this employee'} — assigning ${assetIds.length} device(s) and ${toolIds.length} tool(s)?`,
+      message: `Onboard ${emp?.full_name ?? 'this employee'}? They'll have ${totalDevices} device(s) and ${totalTools} tool(s).`,
       confirmLabel: 'Onboard',
     });
     if (!ok) return;
