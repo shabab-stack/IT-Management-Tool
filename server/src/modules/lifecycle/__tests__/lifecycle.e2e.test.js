@@ -188,15 +188,14 @@ describe('Employee lifecycle — full end-to-end flow', () => {
         'employee:CREATE',     // employee created
         'asset:CREATE',        // asset created
         'tool:CREATE',         // tool created
-        'lifecycle:CREATE',    // onboard + offboard both hit /lifecycle
+        'employee:ONBOARD',    // onboarding logged against the employee
+        'employee:OFFBOARD',   // offboarding logged against the employee
         'license:CREATE',      // M365 license granted
         'group:CREATE',        // M365 group / shared mailbox created
         'group:MEMBERS',       // employee added to group / shared mailbox
         'ticket:CREATE',       // ticket raised
         'ticket:UPDATE',       // ticket worked
       ]));
-      // Offboard itself is audited.
-      expect(seen.filter(s => s === 'lifecycle:CREATE').length).toBeGreaterThanOrEqual(2);
     }
 
     // ----------------------------------------------- KPIs / EXPORTS (post-offboard)

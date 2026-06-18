@@ -1,5 +1,11 @@
 import { pool } from '../../config/db.js';
 import { assign as assignAsset } from '../assets/service.js';
+import { logAudit } from '../../middleware/auditLog.js';
+
+async function employeeName(id) {
+  const { rows: [e] } = await pool.query('SELECT full_name FROM employees WHERE id=$1', [id]);
+  return e?.full_name ?? null;
+}
 
 async function appendEvent(employeeId, eventType, payload, actorId) {
   // FR-LC-03: append-only, no updates/deletes allowed on lifecycle_events
@@ -45,6 +51,12 @@ export async function onboard({ employee_id, asset_ids = [], tool_ids = [] }, ac
   await pool.query(`UPDATE employees SET status='ACTIVE', updated_at=NOW() WHERE id=$1`, [employee_id]);
 
   await appendEvent(employee_id, 'ONBOARDING_COMPLETE', { asset_ids, tool_ids }, actorId);
+
+  await logAudit({
+    userId: actorId, action: 'ONBOARD', entity: 'employee', entityId: employee_id,
+    after: { employee: await employeeName(employee_id), devices_assigned: asset_ids.length, tools_assigned: tool_ids.length },
+  }).catch(err => console.error('Onboard audit failed:', err.message));
+
   return { ok: true };
 }
 
@@ -84,5 +96,11 @@ export async function offboard({ employee_id }, actorId) {
   await pool.query(`UPDATE employees SET deleted_at=NOW(), status='OFFBOARDED', updated_at=NOW() WHERE id=$1`, [employee_id]);
 
   await appendEvent(employee_id, 'OFFBOARDING_COMPLETE', {}, actorId);
+
+  await logAudit({
+    userId: actorId, action: 'OFFBOARD', entity: 'employee', entityId: employee_id,
+    after: { employee: await employeeName(employee_id), access_revoked: true },
+  }).catch(err => console.error('Offboard audit failed:', err.message));
+
   return { ok: true };
 }

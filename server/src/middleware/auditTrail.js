@@ -54,7 +54,8 @@ export function auditTrail(req, res, next) {
   if (!ACTION_BY_METHOD[req.method]) return next();
 
   const path = req.originalUrl.split('?')[0];
-  if (path.startsWith('/api/auth') || path.startsWith('/api/public')) return next();
+  // /api/lifecycle logs its own meaningful ONBOARD/OFFBOARD audit entries in the service.
+  if (path.startsWith('/api/auth') || path.startsWith('/api/public') || path.startsWith('/api/lifecycle')) return next();
 
   // Capture the JSON response payload (= after state for creates/updates).
   let payload;
