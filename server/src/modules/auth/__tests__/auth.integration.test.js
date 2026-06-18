@@ -22,7 +22,7 @@ beforeEach(resetDb);
 afterAll(() => pool.end());
 
 describe('POST /api/auth/register (public self-signup)', () => {
-  it('creates an active READ_ONLY login + employee record, logs them in, and is reusable in /my', async () => {
+  it('creates an active READ_ONLY login + an INACTIVE employee record, logs them in', async () => {
     const res = await request(app).post('/api/auth/register')
       .send({ full_name: 'New Joiner', email: 'joiner@corp.test', password: 'Secret123!' });
 
@@ -32,8 +32,9 @@ describe('POST /api/auth/register (public self-signup)', () => {
 
     const { rows: [u] } = await pool.query('SELECT role, is_active FROM users WHERE email=$1', ['joiner@corp.test']);
     expect(u).toMatchObject({ role: 'READ_ONLY', is_active: true });
+    // Employee starts INACTIVE — activated later by onboarding via Lifecycle.
     const { rows: [e] } = await pool.query('SELECT status FROM employees WHERE email=$1 AND deleted_at IS NULL', ['joiner@corp.test']);
-    expect(e).toMatchObject({ status: 'ACTIVE' });
+    expect(e).toMatchObject({ status: 'INACTIVE' });
   });
 
   it('rejects a duplicate email (409)', async () => {

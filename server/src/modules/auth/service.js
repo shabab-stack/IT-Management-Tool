@@ -143,7 +143,8 @@ export async function register({ full_name, email, password }, ip, userAgent) {
     `SELECT id FROM employees WHERE lower(email)=lower($1) AND deleted_at IS NULL`, [cleanEmail]
   );
   if (!emp) {
-    await pool.query(`INSERT INTO employees (full_name, email, status) VALUES ($1,$2,'ACTIVE')`, [name, cleanEmail]);
+    // New self-signups start INACTIVE — they're activated by onboarding via Lifecycle.
+    await pool.query(`INSERT INTO employees (full_name, email, status) VALUES ($1,$2,'INACTIVE')`, [name, cleanEmail]);
   }
 
   const { sendMail, welcomeEmail } = await import('../../services/email.js');
