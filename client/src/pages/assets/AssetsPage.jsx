@@ -14,6 +14,8 @@ const ASSET_TYPES = ['Laptop', 'Desktop', 'Monitor', 'Phone', 'Tablet', 'Printer
 const ACCESSORY_SUBTYPES = ['Headphones', 'Mouse', 'Keyboard', 'Charger', 'Hub / Dock', 'Webcam', 'Adapter', 'Cable', 'Stand', 'Other'];
 const CONDITIONS  = ['New', 'Good', 'Fair', 'Poor', 'Damaged'];
 const OFFICES = ['Budapest Office', 'Madrid Office', 'London Office', 'Berlin Office'];
+// Display office locations as just the city — "Budapest Office" → "Budapest".
+const cityOf = (loc) => (loc ? loc.replace(/\s*office$/i, '') : loc);
 const RETIRE_REASONS = ['End of Life', 'Damaged Beyond Repair', 'Lost / Stolen', 'Sold', 'Donated', 'Other'];
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -289,9 +291,8 @@ export default function AssetsPage() {
   const confirm = useConfirm();
 
   const [search, setSearch]             = useState('');
-  const [filterType, setFilterType]     = useState('ALL');
-  const [filterLocation, setFilterLoc]  = useState('ALL');
-  const [filterStatus, setFilterStatus] = useState('ALL');
+  // One combined filter. Value is 'ALL' or '<dim>:<value>' where dim is type|loc|status.
+  const [filter, setFilter] = useState('ALL');
   const [showRetired, setShowRetired]   = useState(false);
   const [showFinance, setShowFinance]   = useState(false);
   const [showInsights, setShowInsights] = useState(false);
@@ -335,10 +336,16 @@ export default function AssetsPage() {
     const empName = emp ? `${emp.full_name} ${emp.email}` : '';
     const q = search.toLowerCase();
     const matchQ = !q || `${a.name} ${a.serial_number ?? ''} ${a.location ?? ''} ${a.asset_type} ${empName}`.toLowerCase().includes(q);
-    const matchT = filterType === 'ALL' || a.asset_type === filterType;
-    const matchL = filterLocation === 'ALL' || a.location === filterLocation;
-    const matchS = filterStatus === 'ALL' || a.status === filterStatus;
-    return matchQ && matchT && matchL && matchS;
+    let matchF = true;
+    if (filter !== 'ALL') {
+      const sep = filter.indexOf(':');
+      const dim = filter.slice(0, sep), val = filter.slice(sep + 1);
+      matchF = dim === 'type' ? a.asset_type === val
+             : dim === 'loc'  ? a.location === val
+             : dim === 'status' ? a.status === val
+             : true;
+    }
+    return matchQ && matchF;
   });
 
   /* stats */
@@ -512,19 +519,19 @@ export default function AssetsPage() {
               <i className="ti ti-search" style={{ color: 'var(--text2)', fontSize: 14 }} />
               <input placeholder="Search name, serial, location…" value={search} onChange={e => setSearch(e.target.value)} />
             </div>
-            <select value={filterType} onChange={e => setFilterType(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
-              <option value="ALL">All types</option>
-              {ASSET_TYPES.map(t => <option key={t}>{t}</option>)}
-            </select>
-            <select value={filterLocation} onChange={e => setFilterLoc(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
-              <option value="ALL">All locations</option>
-              {locations.map(l => <option key={l}>{l}</option>)}
-            </select>
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
-              <option value="ALL">All statuses</option>
-              <option value="AVAILABLE">Available</option>
-              <option value="ASSIGNED">Assigned</option>
-              <option value="REPAIR">Repair</option>
+            <select value={filter} onChange={e => setFilter(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
+              <option value="ALL">All assets</option>
+              <optgroup label="Type">
+                {ASSET_TYPES.map(t => <option key={`type:${t}`} value={`type:${t}`}>{t}</option>)}
+              </optgroup>
+              <optgroup label="Location">
+                {locations.map(l => <option key={`loc:${l}`} value={`loc:${l}`}>{cityOf(l)}</option>)}
+              </optgroup>
+              <optgroup label="Status">
+                <option value="status:AVAILABLE">Available</option>
+                <option value="status:ASSIGNED">Assigned</option>
+                <option value="status:REPAIR">Repair</option>
+              </optgroup>
             </select>
             <button className="btn btn-ghost" onClick={openImport}>
               <i className="ti ti-upload" /> Import
@@ -564,7 +571,7 @@ export default function AssetsPage() {
                       <AssetTypeChips asset={a} />
                     </td>
                     <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.serial_number ?? '—'}</td>
-                    <td>{a.location ? <span className="chip">{a.location}</span> : '—'}</td>
+                    <td>{a.location ? <span className="chip">{cityOf(a.location)}</span> : '—'}</td>
                     <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.purchase_cost ? `€${Number(a.purchase_cost).toLocaleString()}` : '—'}</td>
                     <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.retired_at ? new Date(a.retired_at).toLocaleDateString() : '—'}</td>
                     <td style={{ textAlign: 'right' }}>
@@ -635,7 +642,7 @@ export default function AssetsPage() {
                         </div>
                       : <span style={{ fontSize: 12, color: 'var(--text2)' }}>—</span>}
                   </td>
-                  <td>{a.location ? <span className="chip">{a.location}</span> : <span style={{ color: 'var(--text2)' }}>—</span>}</td>
+                  <td>{a.location ? <span className="chip">{cityOf(a.location)}</span> : <span style={{ color: 'var(--text2)' }}>—</span>}</td>
                   <td>
                     <AssetTypeChips asset={a} />
                   </td>

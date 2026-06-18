@@ -24,6 +24,17 @@ export default function LifecyclePage() {
   const [confirmText, setConfirmText] = useState('');   // type-to-confirm for offboard
   const [saving, setSaving]       = useState(false);
   const [formError, setFormError] = useState('');
+  const [evtSearch, setEvtSearch] = useState('');
+  const [evtType, setEvtType]     = useState('ALL'); // ALL | ONBOARD | OFFBOARD
+
+  // Collapse the old STARTED + COMPLETE pairs into a single row per action.
+  const collapsedEvents = useMemo(() => (events ?? []).filter(e => !(e.event_type ?? '').endsWith('_STARTED')), [events]);
+  const filteredEvents = useMemo(() => collapsedEvents.filter(e => {
+    const matchType = evtType === 'ALL' || (e.event_type ?? '').startsWith(evtType);
+    const q = evtSearch.trim().toLowerCase();
+    const matchQ = !q || `${e.employee_name ?? ''} ${e.employee_email ?? ''}`.toLowerCase().includes(q);
+    return matchType && matchQ;
+  }), [collapsedEvents, evtType, evtSearch]);
 
   const assetMap = useMemo(() => Object.fromEntries((assets ?? []).map(a => [a.id, a])), [assets]);
   const toolMap  = useMemo(() => Object.fromEntries((tools  ?? []).map(t => [t.id, t])), [tools]);
@@ -178,7 +189,7 @@ export default function LifecyclePage() {
         <div className="section-header">
           <i className="ti ti-route" style={{ color: 'var(--primary)', fontSize: 16 }} />
           <div className="section-title">Lifecycle Events</div>
-          <div className="section-sub">{(events ?? []).length} events recorded</div>
+          <div className="section-sub">{filteredEvents.length === collapsedEvents.length ? `${filteredEvents.length} events recorded` : `${filteredEvents.length} of ${collapsedEvents.length} events`}</div>
           <div className="section-actions">
             <button className="btn btn-ghost" onClick={openOffboard}>
               <i className="ti ti-arrow-down" /> Offboard
@@ -191,14 +202,27 @@ export default function LifecyclePage() {
 
         {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
 
+        {/* Filter */}
+        <div style={{ display: 'flex', gap: 10, padding: '12px 18px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
+          <div className="search-box" style={{ flex: '1 1 220px' }}>
+            <i className="ti ti-search" style={{ color: 'var(--text2)', fontSize: 14 }} />
+            <input placeholder="Filter by employee…" value={evtSearch} onChange={e => setEvtSearch(e.target.value)} />
+          </div>
+          <select value={evtType} onChange={e => setEvtType(e.target.value)} style={{ width: 'auto', padding: '8px 12px', fontSize: 12, minHeight: 34 }}>
+            <option value="ALL">All events</option>
+            <option value="ONBOARD">Onboarding</option>
+            <option value="OFFBOARD">Offboarding</option>
+          </select>
+        </div>
+
         <table>
           <thead>
             <tr>{['Event', 'Employee', 'Performed By', 'Details', 'Date'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr>
           </thead>
           <tbody>
             {loading && <tr><td colSpan={6} className="empty-row">Loading…</td></tr>}
-            {!loading && (events ?? []).length === 0 && <tr><td colSpan={6} className="empty-row">No lifecycle events yet.</td></tr>}
-            {(events ?? []).map(e => {
+            {!loading && filteredEvents.length === 0 && <tr><td colSpan={6} className="empty-row">{(events ?? []).length === 0 ? 'No lifecycle events yet.' : 'No events match your filter.'}</td></tr>}
+            {filteredEvents.map(e => {
               const payload = parsePayload(e.payload);
               const empName = e.employee_name || (e.employee_id ? e.employee_id.slice(0, 8) + '…' : '—');
               return (

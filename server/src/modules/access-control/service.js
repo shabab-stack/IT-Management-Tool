@@ -8,10 +8,15 @@ export async function getMatrix() {
         ORDER BY full_name`
     ),
     pool.query(
-      `SELECT id, name, vendor, category FROM tools WHERE is_deprecated = FALSE ORDER BY name`
+      `SELECT id, name, vendor, category, seats FROM tools WHERE is_deprecated = FALSE ORDER BY name`
     ),
     pool.query(
-      `SELECT employee_id, tool_id FROM tool_assignments WHERE revoked_at IS NULL`
+      // Only count seats held by current (non-offboarded) employees, so seat usage
+      // matches the Tools & Apps page.
+      `SELECT ta.employee_id, ta.tool_id
+         FROM tool_assignments ta
+         JOIN employees e ON e.id = ta.employee_id
+        WHERE ta.revoked_at IS NULL AND e.deleted_at IS NULL`
     ),
   ]);
 

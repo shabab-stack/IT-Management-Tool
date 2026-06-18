@@ -1,7 +1,7 @@
 /**
  * M365 / access management integration tests.
  * Traceability: FR-M365-01 (licenses), FR-M365-02 (groups & mailboxes),
- * FR-M365-04 (access review approve/flag), FR-AUTH-03 (RBAC).
+ * FR-AUTH-03 (RBAC).
  */
 import { jest } from '@jest/globals';
 import request from 'supertest';
@@ -74,31 +74,6 @@ describe('Groups & members (FR-M365-02)', () => {
     await request(app).post(`/api/m365/groups/${group.id}/members`).set(...bearer(adminToken)).send({ employeeId: emp.id });
     groups = await request(app).get('/api/m365/groups').set(...bearer(adminToken));
     expect(Number(groups.body.find((g) => g.id === group.id).member_count)).toBe(1);
-  });
-});
-
-describe('Access review (FR-M365-04)', () => {
-  it('creates a review and records an APPROVED decision with reviewer + timestamp', async () => {
-    const emp = await createEmployee();
-    const review = (await request(app).post('/api/m365/access-reviews').set(...bearer(adminToken))
-      .send({ employee_id: emp.id, risk_score: 42 })).body;
-    expect(review.risk_score).toBe(42);
-
-    const res = await request(app).patch(`/api/m365/access-reviews/${review.id}`).set(...bearer(adminToken))
-      .send({ decision: 'APPROVED' });
-    expect(res.status).toBe(200);
-    expect(res.body.decision).toBe('APPROVED');
-    expect(res.body.reviewer_id).toBeDefined();
-    expect(res.body.reviewed_at).not.toBeNull();
-  });
-
-  it('records a FLAGGED decision', async () => {
-    const emp = await createEmployee();
-    const review = (await request(app).post('/api/m365/access-reviews').set(...bearer(adminToken))
-      .send({ employee_id: emp.id, risk_score: 90 })).body;
-    const res = await request(app).patch(`/api/m365/access-reviews/${review.id}`).set(...bearer(adminToken))
-      .send({ decision: 'FLAGGED' });
-    expect(res.body.decision).toBe('FLAGGED');
   });
 });
 

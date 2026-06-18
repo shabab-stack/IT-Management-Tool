@@ -57,24 +57,3 @@ export async function addMember(groupId, employeeId) {
 export async function removeMember(groupId, employeeId) {
   await pool.query(`UPDATE m365_group_members SET removed_at=NOW() WHERE group_id=$1 AND employee_id=$2`, [groupId, employeeId]);
 }
-
-export async function listReviews() {
-  const { rows } = await pool.query(`SELECT * FROM access_reviews ORDER BY created_at DESC`);
-  return rows;
-}
-
-export async function createReview({ employee_id, risk_score }) {
-  const { rows } = await pool.query(
-    `INSERT INTO access_reviews (employee_id, risk_score) VALUES ($1,$2) RETURNING *`,
-    [employee_id, risk_score]
-  );
-  return rows[0];
-}
-
-export async function submitReview(id, { decision }, reviewerId) {
-  const { rows } = await pool.query(
-    `UPDATE access_reviews SET decision=$1, reviewer_id=$2, reviewed_at=NOW() WHERE id=$3 RETURNING *`,
-    [decision, reviewerId, id]
-  );
-  return rows[0];
-}

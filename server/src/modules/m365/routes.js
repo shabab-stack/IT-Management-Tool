@@ -18,9 +18,4 @@ router.post('/groups', authorize('write'), ctrl.createGroup);
 router.post('/groups/:id/members', authorize('write'), ctrl.addMember);
 router.delete('/groups/:id/members/:employeeId', authorize('write'), ctrl.removeMember);
 
-// FR-M365-03/04 access review
-router.get('/access-reviews', authorize('read'), ctrl.listReviews);
-router.post('/access-reviews', authorize('write'), ctrl.createReview);
-router.patch('/access-reviews/:id', authorize('write'), ctrl.submitReview);
-
 export default router;

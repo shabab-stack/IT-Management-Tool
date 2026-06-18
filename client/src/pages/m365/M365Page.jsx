@@ -23,13 +23,12 @@ export default function M365Page() {
   return (
     <div>
       <div className="tabs">
-        {['Email Access', 'Groups & Mailboxes', 'Access Reviews'].map((l, i) => (
+        {['Email Access', 'Groups & Mailboxes'].map((l, i) => (
           <button key={l} className={`tab${tab === i ? ' active' : ''}`} onClick={() => setTab(i)}>{l}</button>
         ))}
       </div>
-      {tab === 0 && <EmailAccessTab onGoToReviews={() => setTab(2)} />}
+      {tab === 0 && <EmailAccessTab />}
       {tab === 1 && <GroupsTab />}
-      {tab === 2 && <ReviewsTab />}
     </div>
   );
 }
@@ -46,8 +45,8 @@ const SECURITY_STANDARD = [
 
 // Loads + composes everything the Email Access map needs in one shot.
 async function loadEmailAccess() {
-  const [employees, licenses, groups, reviews, staff] = await Promise.all([
-    listEmployees(), api.listLicenses(), api.listGroups(), api.listReviews(), listITStaff(),
+  const [employees, licenses, groups, staff] = await Promise.all([
+    listEmployees(), api.listLicenses(), api.listGroups(), listITStaff(),
   ]);
   const sharedBoxes = (groups ?? []).filter(g => g.type === 'SHARED_MAILBOX');
   const memberLists = await Promise.all(sharedBoxes.map(g => api.listMembers(g.id)));
@@ -59,10 +58,10 @@ async function loadEmailAccess() {
   const licenseByEmp = {};     // employeeId -> { id, license_type }
   (licenses ?? []).forEach(l => { licenseByEmp[l.employee_id] = { id: l.id, license_type: l.license_type }; });
 
-  return { employees: employees ?? [], licenses: licenses ?? [], reviews: reviews ?? [], staff: staff ?? [], sharedBoxes, mailboxesByEmp, licenseByEmp };
+  return { employees: employees ?? [], licenses: licenses ?? [], staff: staff ?? [], sharedBoxes, mailboxesByEmp, licenseByEmp };
 }
 
-function EmailAccessTab({ onGoToReviews }) {
+function EmailAccessTab() {
   const confirm = useConfirm();
   const { data, loading, error, reload } = useAsync(loadEmailAccess);
   const [modal, setModal]   = useState(false);
@@ -74,14 +73,13 @@ function EmailAccessTab({ onGoToReviews }) {
   const [licenseFilter, setLic]   = useState('ALL');
   const [deptFilter, setDept]     = useState('ALL');
 
-  const { employees = [], reviews = [], staff = [], sharedBoxes = [], mailboxesByEmp = {}, licenseByEmp = {} } = data ?? {};
+  const { employees = [], staff = [], sharedBoxes = [], mailboxesByEmp = {}, licenseByEmp = {} } = data ?? {};
 
   const kpis = useMemo(() => ({
     mailboxes:   Object.keys(licenseByEmp).length,
     shared:      sharedBoxes.length,
     adminRoles:  staff.filter(s => s.role === 'IT_ADMIN' || s.role === 'IT_MANAGER').length,
-    risk:        reviews.filter(r => r.decision === 'FLAGGED').length,
-  }), [licenseByEmp, sharedBoxes, staff, reviews]);
+  }), [licenseByEmp, sharedBoxes, staff]);
 
   const licenseTypes = useMemo(() => [...new Set(Object.values(licenseByEmp).map(l => l.license_type))].sort(), [licenseByEmp]);
   const departments  = useMemo(() => [...new Set(employees.map(e => e.department).filter(Boolean))].sort(), [employees]);
@@ -130,7 +128,6 @@ function EmailAccessTab({ onGoToReviews }) {
                ? sharedBoxes.slice(0, 3).map(b => b.name).join(', ') + (sharedBoxes.length > 3 ? ` +${sharedBoxes.length - 3} more` : '')
                : 'None configured yet'} />
         <KPI label="Admin Roles"      value={kpis.adminRoles} sub="Admins & IT managers" />
-        <KPI label="Risk Findings"    value={kpis.risk}       sub="Flagged access reviews" warn={kpis.risk > 0} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,1fr)', gap: 16, alignItems: 'start' }} className="m365-access-grid">
@@ -141,7 +138,6 @@ function EmailAccessTab({ onGoToReviews }) {
             <div className="section-title">Employee Email Access Map</div>
             <div className="section-sub">{rows.length} of {employees.length}</div>
             <div className="section-actions">
-              <button className="btn btn-ghost" onClick={onGoToReviews}><i className="ti ti-shield-search" /> Run Audit</button>
               <button className="btn btn-primary" onClick={() => openAssign()}><i className="ti ti-plus" /> Assign License</button>
             </div>
           </div>
@@ -434,92 +430,3 @@ function GroupsTab() {
   );
 }
 
-function ReviewsTab() {
-  const { data: reviews, loading, error, reload } = useAsync(api.listReviews);
-  const { data: employees } = useAsync(listEmployees);
-  const [modal, setModal]       = useState(null);
-  const [form, setForm]         = useState({ employee_id: '', risk_score: '' });
-  const [saving, setSaving]     = useState(false);
-  const [formError, setFormError] = useState('');
-
-  async function handleCreate() {
-    if (!form.employee_id) { setFormError('Select an employee.'); return; }
-    setSaving(true); setFormError('');
-    try { await api.createReview({ employee_id: form.employee_id, risk_score: form.risk_score || null }); reload(); setModal(null); }
-    catch (e) { setFormError(e.message); }
-    finally { setSaving(false); }
-  }
-
-  async function handleDecision(id, decision) {
-    try { await api.submitReview(id, { decision }); reload(); }
-    catch (e) { alert(e.message); }
-  }
-
-  return (
-    <div className="section">
-      <div className="section-header">
-        <i className="ti ti-shield-check" style={{ color: 'var(--primary)', fontSize: 16 }} />
-        <div className="section-title">Access Reviews</div>
-        <div className="section-sub">{(reviews ?? []).length} reviews</div>
-        <div className="section-actions">
-          <button className="btn btn-primary" onClick={() => { setForm({ employee_id: '', risk_score: '' }); setFormError(''); setModal('create'); }}>
-            <i className="ti ti-plus" /> New Review
-          </button>
-        </div>
-      </div>
-      {error && <div className="field-error" style={{ margin: '12px 18px' }}>{error}</div>}
-      <table>
-        <thead><tr>{['Employee', 'Risk Score', 'Decision', 'Reviewed'].map(h => <th key={h}>{h}</th>)}<th className="th-actions"></th></tr></thead>
-        <tbody>
-          {loading && <tr><td colSpan={5} className="empty-row">Loading…</td></tr>}
-          {!loading && (reviews ?? []).length === 0 && <tr><td colSpan={5} className="empty-row">No reviews yet.</td></tr>}
-          {(reviews ?? []).map(r => (
-            <tr key={r.id}>
-              <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{r.employee_id.slice(0, 8)}…</td>
-              <td>
-                {r.risk_score != null
-                  ? <span style={{ fontWeight: 700, color: r.risk_score >= 70 ? '#991b1b' : r.risk_score >= 40 ? '#92400e' : 'var(--primary-3)', fontFamily: "'IBM Plex Mono',monospace" }}>{r.risk_score}</span>
-                  : '—'}
-              </td>
-              <td>
-                {r.decision
-                  ? <Badge value={r.decision} />
-                  : <span style={{ color: 'var(--text2)', fontSize: 12 }}>Pending</span>}
-              </td>
-              <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{r.reviewed_at ? new Date(r.reviewed_at).toLocaleDateString() : '—'}</td>
-              <td className="td-actions">
-                <ActionMenu items={[
-                  { label: 'Approve', icon: 'ti-check',  onClick: () => handleDecision(r.id, 'APPROVED'), disabled: !!r.decision },
-                  { label: 'Flag',    icon: 'ti-flag',   onClick: () => handleDecision(r.id, 'FLAGGED'),  disabled: !!r.decision, danger: true },
-                ]} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {modal === 'create' && (
-        <Modal title="New Access Review" onClose={() => setModal(null)}>
-          <div className="modal-body">
-            {formError && <div className="field-error" style={{ marginBottom: 14 }}>{formError}</div>}
-            <div className="form-group">
-              <label>Employee</label>
-              <select value={form.employee_id} onChange={e => setForm(f => ({ ...f, employee_id: e.target.value }))}>
-                <option value="">Select…</option>
-                {(employees ?? []).map(e => <option key={e.id} value={e.id}>{e.full_name}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Risk Score (0–100)</label>
-              <input type="number" min="0" max="100" value={form.risk_score} onChange={e => setForm(f => ({ ...f, risk_score: e.target.value }))} />
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
-            <button className="btn btn-primary" onClick={handleCreate} disabled={saving}>{saving ? 'Creating…' : 'Create Review'}</button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}

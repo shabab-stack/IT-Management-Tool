@@ -171,12 +171,10 @@ describe('Employee lifecycle — full end-to-end flow', () => {
     {
       const { rows } = await pool.query('SELECT event_type, payload FROM lifecycle_events WHERE employee_id=$1 ORDER BY created_at', [emp.id]);
       const types = rows.map(r => r.event_type);
-      expect(types).toEqual(expect.arrayContaining([
-        'ONBOARDING_STARTED', 'ONBOARDING_COMPLETE', 'OFFBOARDING_STARTED', 'OFFBOARDING_COMPLETE',
-      ]));
-      const started = rows.find(r => r.event_type === 'ONBOARDING_STARTED');
-      expect(started.payload.asset_ids).toContain(asset.id);
-      expect(started.payload.tool_ids).toContain(tool.id);
+      expect(types).toEqual(expect.arrayContaining(['ONBOARDING_COMPLETE', 'OFFBOARDING_COMPLETE']));
+      const onboarded = rows.find(r => r.event_type === 'ONBOARDING_COMPLETE');
+      expect(onboarded.payload.asset_ids).toContain(asset.id);
+      expect(onboarded.payload.tool_ids).toContain(tool.id);
     }
 
     // ------------------------------------------------------------------ AUDIT
@@ -188,15 +186,14 @@ describe('Employee lifecycle — full end-to-end flow', () => {
         'employee:CREATE',     // employee created
         'asset:CREATE',        // asset created
         'tool:CREATE',         // tool created
-        'lifecycle:CREATE',    // onboard + offboard both hit /lifecycle
+        'employee:ONBOARD',    // onboarding logged against the employee
+        'employee:OFFBOARD',   // offboarding logged against the employee
         'license:CREATE',      // M365 license granted
         'group:CREATE',        // M365 group / shared mailbox created
         'group:MEMBERS',       // employee added to group / shared mailbox
         'ticket:CREATE',       // ticket raised
         'ticket:UPDATE',       // ticket worked
       ]));
-      // Offboard itself is audited.
-      expect(seen.filter(s => s === 'lifecycle:CREATE').length).toBeGreaterThanOrEqual(2);
     }
 
     // ----------------------------------------------- KPIs / EXPORTS (post-offboard)

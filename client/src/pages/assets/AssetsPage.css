@@ -14,7 +14,7 @@
 .assets-table col.col-check    { width: 44px;  }
 .assets-table col.col-asset    { width: 190px; }
 .assets-table col.col-qr       { width: 56px;  }
-.assets-table col.col-status   { width: 100px; }
+.assets-table col.col-status   { width: 132px; }
 .assets-table col.col-assigned { width: 150px; }
 .assets-table col.col-office   { width: 120px; }
 .assets-table col.col-category { width: 120px; }
