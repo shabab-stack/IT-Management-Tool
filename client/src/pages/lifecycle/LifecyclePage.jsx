@@ -27,12 +27,14 @@ export default function LifecyclePage() {
   const [evtSearch, setEvtSearch] = useState('');
   const [evtType, setEvtType]     = useState('ALL'); // ALL | ONBOARD | OFFBOARD
 
-  const filteredEvents = useMemo(() => (events ?? []).filter(e => {
+  // Collapse the old STARTED + COMPLETE pairs into a single row per action.
+  const collapsedEvents = useMemo(() => (events ?? []).filter(e => !(e.event_type ?? '').endsWith('_STARTED')), [events]);
+  const filteredEvents = useMemo(() => collapsedEvents.filter(e => {
     const matchType = evtType === 'ALL' || (e.event_type ?? '').startsWith(evtType);
     const q = evtSearch.trim().toLowerCase();
     const matchQ = !q || `${e.employee_name ?? ''} ${e.employee_email ?? ''}`.toLowerCase().includes(q);
     return matchType && matchQ;
-  }), [events, evtType, evtSearch]);
+  }), [collapsedEvents, evtType, evtSearch]);
 
   const assetMap = useMemo(() => Object.fromEntries((assets ?? []).map(a => [a.id, a])), [assets]);
   const toolMap  = useMemo(() => Object.fromEntries((tools  ?? []).map(t => [t.id, t])), [tools]);
@@ -187,7 +189,7 @@ export default function LifecyclePage() {
         <div className="section-header">
           <i className="ti ti-route" style={{ color: 'var(--primary)', fontSize: 16 }} />
           <div className="section-title">Lifecycle Events</div>
-          <div className="section-sub">{filteredEvents.length === (events ?? []).length ? `${filteredEvents.length} events recorded` : `${filteredEvents.length} of ${(events ?? []).length} events`}</div>
+          <div className="section-sub">{filteredEvents.length === collapsedEvents.length ? `${filteredEvents.length} events recorded` : `${filteredEvents.length} of ${collapsedEvents.length} events`}</div>
           <div className="section-actions">
             <button className="btn btn-ghost" onClick={openOffboard}>
               <i className="ti ti-arrow-down" /> Offboard
