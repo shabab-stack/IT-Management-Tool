@@ -67,6 +67,12 @@ export function AuthProvider({ children }) {
 
   const logout = doLogout;
 
+  // Merge fields into the current user without a token refresh (e.g. after a profile edit).
+  // Never logs out — purely a local display update.
+  const patchUser = useCallback((fields) => {
+    setUser(u => (u ? { ...u, ...fields } : u));
+  }, []);
+
   const refreshSession = useCallback(async () => {
     try {
       const { accessToken } = await authApi.refresh();
@@ -82,7 +88,7 @@ export function AuthProvider({ children }) {
   if (initialising) return null;
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, refreshSession }}>
+    <AuthContext.Provider value={{ user, login, register, logout, refreshSession, patchUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -22,7 +22,7 @@ function Msg({ msg }) {
 }
 
 export default function ProfilePage() {
-  const { user, refreshSession } = useAuth();
+  const { user, patchUser } = useAuth();
   const isEmployee = user?.role === 'READ_ONLY';
 
   const [nameForm,  setNameForm]  = useState({ full_name: user?.full_name ?? '' });
@@ -78,8 +78,9 @@ export default function ProfilePage() {
     if (!nameForm.full_name.trim()) return;
     setNameSaving(true); setNameMsg(null);
     try {
-      await self.updateUser({ full_name: nameForm.full_name.trim() });
-      await refreshSession();
+      const updated = await self.updateUser({ full_name: nameForm.full_name.trim() });
+      // Update the displayed name locally — no token refresh, so this can't log you out.
+      patchUser({ full_name: updated.full_name });
       setNameMsg({ type: 'ok', text: 'Display name updated.' });
     } catch (err) {
       setNameMsg({ type: 'err', text: err.message || 'Failed to update name.' });
