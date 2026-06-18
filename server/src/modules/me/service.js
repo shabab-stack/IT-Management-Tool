@@ -418,7 +418,7 @@ export async function updateStaffProfile(user, { phone, work_location, job_title
 
 /** Employee updates the few profile fields they control. */
 
-export async function updateProfile(user, { phone, preferred_name, work_location }) {
+export async function updateProfile(user, { phone, preferred_name, work_location, job_title }) {
   const employee = requireEmployee(await findEmployee(user));
   if (work_location !== undefined && work_location !== null && !VALID_LOCATIONS.includes(work_location)) {
     const e = new Error('Invalid location'); e.status = 400; throw e;
@@ -428,9 +428,10 @@ export async function updateProfile(user, { phone, preferred_name, work_location
        phone          = COALESCE($1, phone),
        preferred_name = COALESCE($2, preferred_name),
        work_location  = $3,
+       job_title      = COALESCE($5, job_title),
        updated_at     = NOW()
      WHERE id = $4 RETURNING *`,
-    [phone ?? null, preferred_name ?? null, work_location ?? null, employee.id]
+    [phone ?? null, preferred_name ?? null, work_location ?? null, employee.id, job_title ?? null]
   );
   return publicEmployee(rows[0]);
 }

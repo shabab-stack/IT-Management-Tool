@@ -20,7 +20,7 @@ export default function OverviewPage() {
   const [request, setRequest] = useState(null);
   const [reqForm, setReqForm] = useState({ item: '', details: '', priority: 'MEDIUM' });
   const [profileOpen, setProfileOpen] = useState(false);
-  const [profForm, setProfForm] = useState({ preferred_name: '', phone: '', work_location: '' });
+  const [profForm, setProfForm] = useState({ preferred_name: '', phone: '', work_location: '', job_title: '' });
   const [approvalModal, setApprovalModal] = useState(null);
   const [approvalNote, setApprovalNote]   = useState('');
   const [busy, setBusy] = useState(false);
@@ -127,7 +127,7 @@ export default function OverviewPage() {
           </div>
           <div className="section-actions">
             <button className="btn btn-ghost" style={{ fontSize: 11 }}
-              onClick={() => { setProfForm({ preferred_name: employee.preferred_name ?? '', phone: employee.phone ?? '', work_location: employee.work_location ?? '' }); setProfileOpen(true); }}>
+              onClick={() => { setProfForm({ preferred_name: employee.preferred_name ?? '', phone: employee.phone ?? '', work_location: employee.work_location ?? '', job_title: employee.job_title ?? '' }); setProfileOpen(true); }}>
               <i className="ti ti-edit" /> Edit profile
             </button>
           </div>
@@ -245,6 +245,10 @@ export default function OverviewPage() {
             <div className="form-group">
               <label>Preferred name</label>
               <input value={profForm.preferred_name} onChange={e => setProfForm(f => ({ ...f, preferred_name: e.target.value }))} placeholder="What should we call you?" />
+            </div>
+            <div className="form-group">
+              <label>Role / Job title</label>
+              <input value={profForm.job_title} onChange={e => setProfForm(f => ({ ...f, job_title: e.target.value }))} placeholder="e.g. Software Engineer" />
             </div>
             <div className="form-group">
               <label>Phone</label>

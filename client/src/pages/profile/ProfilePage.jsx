@@ -30,7 +30,7 @@ export default function ProfilePage() {
   const [nameMsg,   setNameMsg]   = useState(null);
 
   // Employee profile (READ_ONLY)
-  const [profForm,   setProfForm]   = useState({ preferred_name: '', phone: '', work_location: '' });
+  const [profForm,   setProfForm]   = useState({ preferred_name: '', phone: '', work_location: '', job_title: '' });
   const [profLoaded, setProfLoaded] = useState(false);
   const [profSaving, setProfSaving] = useState(false);
   const [profMsg,    setProfMsg]    = useState(null);
@@ -54,6 +54,7 @@ export default function ProfilePage() {
           preferred_name: data.employee.preferred_name ?? '',
           phone:          data.employee.phone ?? '',
           work_location:  data.employee.work_location ?? '',
+          job_title:      data.employee.job_title ?? '',
         });
       }
     }).finally(() => setProfLoaded(true));
@@ -233,15 +234,25 @@ export default function ProfilePage() {
                   />
                 </div>
               </div>
-              <div className="form-group" style={{ marginBottom: 12 }}>
-                <label>Work Location</label>
-                <select
-                  value={profForm.work_location}
-                  onChange={e => setProfForm(f => ({ ...f, work_location: e.target.value }))}
-                >
-                  <option value="">— Not set —</option>
-                  {LOCATIONS.map(l => <option key={l}>{l}</option>)}
-                </select>
+              <div className="form-row">
+                <div className="form-group" style={{ marginBottom: 12 }}>
+                  <label>Work Location</label>
+                  <select
+                    value={profForm.work_location}
+                    onChange={e => setProfForm(f => ({ ...f, work_location: e.target.value }))}
+                  >
+                    <option value="">— Not set —</option>
+                    {LOCATIONS.map(l => <option key={l}>{l}</option>)}
+                  </select>
+                </div>
+                <div className="form-group" style={{ marginBottom: 12 }}>
+                  <label>Role / Job title</label>
+                  <input
+                    value={profForm.job_title}
+                    onChange={e => setProfForm(f => ({ ...f, job_title: e.target.value }))}
+                    placeholder="e.g. Software Engineer"
+                  />
+                </div>
               </div>
               <button className="btn btn-primary" type="submit" disabled={profSaving}>
                 {profSaving ? 'Saving…' : 'Save Profile'}
