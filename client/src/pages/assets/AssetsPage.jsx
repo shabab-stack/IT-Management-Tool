@@ -14,6 +14,8 @@ const ASSET_TYPES = ['Laptop', 'Desktop', 'Monitor', 'Phone', 'Tablet', 'Printer
 const ACCESSORY_SUBTYPES = ['Headphones', 'Mouse', 'Keyboard', 'Charger', 'Hub / Dock', 'Webcam', 'Adapter', 'Cable', 'Stand', 'Other'];
 const CONDITIONS  = ['New', 'Good', 'Fair', 'Poor', 'Damaged'];
 const OFFICES = ['Budapest Office', 'Madrid Office', 'London Office', 'Berlin Office'];
+// Display office locations as just the city — "Budapest Office" → "Budapest".
+const cityOf = (loc) => (loc ? loc.replace(/\s*office$/i, '') : loc);
 const RETIRE_REASONS = ['End of Life', 'Damaged Beyond Repair', 'Lost / Stolen', 'Sold', 'Donated', 'Other'];
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -523,7 +525,7 @@ export default function AssetsPage() {
                 {ASSET_TYPES.map(t => <option key={`type:${t}`} value={`type:${t}`}>{t}</option>)}
               </optgroup>
               <optgroup label="Location">
-                {locations.map(l => <option key={`loc:${l}`} value={`loc:${l}`}>{l}</option>)}
+                {locations.map(l => <option key={`loc:${l}`} value={`loc:${l}`}>{cityOf(l)}</option>)}
               </optgroup>
               <optgroup label="Status">
                 <option value="status:AVAILABLE">Available</option>
@@ -569,7 +571,7 @@ export default function AssetsPage() {
                       <AssetTypeChips asset={a} />
                     </td>
                     <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.serial_number ?? '—'}</td>
-                    <td>{a.location ? <span className="chip">{a.location}</span> : '—'}</td>
+                    <td>{a.location ? <span className="chip">{cityOf(a.location)}</span> : '—'}</td>
                     <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.purchase_cost ? `€${Number(a.purchase_cost).toLocaleString()}` : '—'}</td>
                     <td style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: 'var(--text2)' }}>{a.retired_at ? new Date(a.retired_at).toLocaleDateString() : '—'}</td>
                     <td style={{ textAlign: 'right' }}>
@@ -640,7 +642,7 @@ export default function AssetsPage() {
                         </div>
                       : <span style={{ fontSize: 12, color: 'var(--text2)' }}>—</span>}
                   </td>
-                  <td>{a.location ? <span className="chip">{a.location}</span> : <span style={{ color: 'var(--text2)' }}>—</span>}</td>
+                  <td>{a.location ? <span className="chip">{cityOf(a.location)}</span> : <span style={{ color: 'var(--text2)' }}>—</span>}</td>
                   <td>
                     <AssetTypeChips asset={a} />
                   </td>
