@@ -160,7 +160,7 @@ const PANEL_META = {
   tickets:    { title: 'IT Support Tickets',     sub: 'Helpdesk queue & resolution tracking' },
   tools:          { title: 'Tools & Apps',           sub: 'SaaS inventory, seat usage & assignments' },
   subscriptions:  { title: 'Subscriptions & Billing', sub: 'Billing, renewals & cost management' },
-  m365:       { title: 'Microsoft 365 & Access', sub: 'Licenses, groups, mailboxes & access reviews' },
+  m365:       { title: 'Microsoft 365 & Access', sub: 'Licenses, groups & shared mailboxes' },
   lifecycle:  { title: 'Lifecycle Workflow',     sub: 'Onboarding & offboarding events' },
   audit:      { title: 'Audit Log',              sub: 'Immutable activity record — all mutations logged' },
   users:                { title: 'IT Staff Users',         sub: 'Platform access — people who can log in here' },
