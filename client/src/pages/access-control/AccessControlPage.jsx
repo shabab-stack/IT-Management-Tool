@@ -1,27 +1,55 @@
 import { useState, useCallback } from 'react';
 import { useAsync } from '../../hooks/useAsync.js';
 import * as api from '../../api/accessControl.js';
+import { useConfirm } from '../../components/common/ConfirmProvider.jsx';
 
 export default function AccessControlPage() {
   const { data, loading, error, reload } = useAsync(api.getMatrix);
+  const confirm = useConfirm();
   const [toggling, setToggling] = useState(null); // "empId:toolId"
   const [search, setSearch] = useState('');
 
   const employees  = data?.employees  ?? [];
   const tools      = data?.tools      ?? [];
-  const assignedSet = new Set(data?.assigned ?? []);
+  const assigned   = data?.assigned   ?? [];
+  const assignedSet = new Set(assigned);
+
+  // Seats currently in use for a tool (count of active assignments).
+  const usedSeats = (toolId) => assigned.filter(k => k.endsWith(`:${toolId}`)).length;
 
   const filteredEmps = search
     ? employees.filter(e => e.full_name.toLowerCase().includes(search.toLowerCase()) || (e.department ?? '').toLowerCase().includes(search.toLowerCase()))
     : employees;
 
-  const handleToggle = useCallback(async (empId, toolId) => {
+  async function apply(empId, toolId) {
     const key = `${empId}:${toolId}`;
     setToggling(key);
     try { await api.toggle(empId, toolId); reload(); }
     catch (e) { alert(e.message); }
     finally { setToggling(null); }
-  }, [reload]);
+  }
+
+  // Granting access: confirm first, showing the seat impact. Removing is immediate.
+  const handleToggle = useCallback(async (emp, tool, hasAccess) => {
+    if (hasAccess) { apply(emp.id, tool.id); return; }
+
+    const used = usedSeats(tool.id);
+    const total = tool.seats;
+    const after = used + 1;
+    const over = total != null && after > total;
+    const seatLine = total != null
+      ? `Seats: ${used} of ${total} used now → ${after} of ${total} after assigning.`
+      : `Seats in use: ${used} now → ${after} after assigning (no seat limit set).`;
+
+    const ok = await confirm({
+      title: `Assign ${tool.name}`,
+      message: `Grant ${tool.name} access to ${emp.full_name}. ${seatLine}` +
+               (over ? ` This exceeds the ${total} licensed seats — you may need to buy more.` : ''),
+      confirmLabel: 'Assign',
+      danger: over,
+    });
+    if (ok) apply(emp.id, tool.id);
+  }, [confirm, assigned, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Initials helper
   const initials = (name) => name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
@@ -126,7 +154,7 @@ export default function AccessControlPage() {
                         return (
                           <td key={t.id} style={{ textAlign: 'center', padding: 0 }}>
                             <button
-                              onClick={() => handleToggle(emp.id, t.id)}
+                              onClick={() => handleToggle(emp, t, hasAccess)}
                               disabled={busy}
                               title={hasAccess ? `Remove ${t.name} from ${emp.full_name}` : `Grant ${t.name} to ${emp.full_name}`}
                               style={{

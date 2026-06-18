@@ -3,12 +3,14 @@ import { pool } from '../../config/db.js';
 export async function list() {
   const { rows } = await pool.query(
     `SELECT t.*,
+            -- A seat is "occupied" only by a current (non-offboarded) employee.
             COALESCE((SELECT count(*) FROM tool_assignments ta
-                       WHERE ta.tool_id = t.id AND ta.revoked_at IS NULL), 0) AS used,
+                        JOIN employees e ON e.id = ta.employee_id
+                       WHERE ta.tool_id = t.id AND ta.revoked_at IS NULL AND e.deleted_at IS NULL), 0) AS used,
             COALESCE((SELECT json_agg(json_build_object('id', e.id, 'name', e.full_name) ORDER BY e.full_name)
                         FROM tool_assignments ta
                         JOIN employees e ON e.id = ta.employee_id
-                       WHERE ta.tool_id = t.id AND ta.revoked_at IS NULL), '[]') AS members
+                       WHERE ta.tool_id = t.id AND ta.revoked_at IS NULL AND e.deleted_at IS NULL), '[]') AS members
        FROM tools t
       ORDER BY t.name`
   );

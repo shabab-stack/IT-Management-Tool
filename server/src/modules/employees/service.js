@@ -162,6 +162,10 @@ export async function softDelete(id) {
       `UPDATE asset_assignments SET unassigned_at=NOW() WHERE employee_id=$1 AND unassigned_at IS NULL`,
       [id]
     );
+    // De-provision access so they stop occupying SaaS seats / licenses.
+    await client.query(`UPDATE tool_assignments SET revoked_at=NOW() WHERE employee_id=$1 AND revoked_at IS NULL`, [id]);
+    await client.query(`UPDATE m365_licenses SET revoked_at=NOW() WHERE employee_id=$1 AND revoked_at IS NULL`, [id]);
+    await client.query(`UPDATE m365_group_members SET removed_at=NOW() WHERE employee_id=$1 AND removed_at IS NULL`, [id]);
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
