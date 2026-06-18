@@ -171,12 +171,10 @@ describe('Employee lifecycle — full end-to-end flow', () => {
     {
       const { rows } = await pool.query('SELECT event_type, payload FROM lifecycle_events WHERE employee_id=$1 ORDER BY created_at', [emp.id]);
       const types = rows.map(r => r.event_type);
-      expect(types).toEqual(expect.arrayContaining([
-        'ONBOARDING_STARTED', 'ONBOARDING_COMPLETE', 'OFFBOARDING_STARTED', 'OFFBOARDING_COMPLETE',
-      ]));
-      const started = rows.find(r => r.event_type === 'ONBOARDING_STARTED');
-      expect(started.payload.asset_ids).toContain(asset.id);
-      expect(started.payload.tool_ids).toContain(tool.id);
+      expect(types).toEqual(expect.arrayContaining(['ONBOARDING_COMPLETE', 'OFFBOARDING_COMPLETE']));
+      const onboarded = rows.find(r => r.event_type === 'ONBOARDING_COMPLETE');
+      expect(onboarded.payload.asset_ids).toContain(asset.id);
+      expect(onboarded.payload.tool_ids).toContain(tool.id);
     }
 
     // ------------------------------------------------------------------ AUDIT

@@ -32,8 +32,6 @@ export async function listEvents() {
 }
 
 export async function onboard({ employee_id, asset_ids = [], tool_ids = [] }, actorId) {
-  await appendEvent(employee_id, 'ONBOARDING_STARTED', { asset_ids, tool_ids }, actorId);
-
   // Assign assets — reuse assets/service.assign() so the agreement email fires automatically
   for (const assetId of asset_ids) {
     await assignAsset(assetId, employee_id, actorId);
@@ -50,6 +48,7 @@ export async function onboard({ employee_id, asset_ids = [], tool_ids = [] }, ac
   // Onboarding activates the employee (new hires are created INACTIVE).
   await pool.query(`UPDATE employees SET status='ACTIVE', updated_at=NOW() WHERE id=$1`, [employee_id]);
 
+  // Single lifecycle event per action (started + completed carried identical data).
   await appendEvent(employee_id, 'ONBOARDING_COMPLETE', { asset_ids, tool_ids }, actorId);
 
   await logAudit({
@@ -61,7 +60,6 @@ export async function onboard({ employee_id, asset_ids = [], tool_ids = [] }, ac
 }
 
 export async function offboard({ employee_id }, actorId) {
-  await appendEvent(employee_id, 'OFFBOARDING_STARTED', {}, actorId);
 
   // Revoke all tool access
   await pool.query(`UPDATE tool_assignments SET revoked_at=NOW() WHERE employee_id=$1 AND revoked_at IS NULL`, [employee_id]);

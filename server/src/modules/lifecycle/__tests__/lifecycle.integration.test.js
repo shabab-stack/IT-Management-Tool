@@ -38,7 +38,7 @@ async function createTool() {
 }
 
 describe('Onboarding (FR-LC-01)', () => {
-  it('assigns assets + tools and appends STARTED/COMPLETE events', async () => {
+  it('assigns assets + tools and appends a single ONBOARDED event', async () => {
     const emp = await createEmployee();
     const asset = await createAsset();
     const tool = await createTool();
@@ -56,9 +56,11 @@ describe('Onboarding (FR-LC-01)', () => {
     const { rows: ta } = await pool.query('SELECT 1 FROM tool_assignments WHERE tool_id=$1 AND employee_id=$2 AND revoked_at IS NULL', [tool.id, emp.id]);
     expect(ta).toHaveLength(1);
 
-    // Both lifecycle events recorded.
-    const { rows: events } = await pool.query(`SELECT event_type FROM lifecycle_events WHERE employee_id=$1 ORDER BY created_at`, [emp.id]);
-    expect(events.map((e) => e.event_type)).toEqual(['ONBOARDING_STARTED', 'ONBOARDING_COMPLETE']);
+    // A single lifecycle event recorded (carrying the assigned assets/tools).
+    const { rows: events } = await pool.query(`SELECT event_type, payload FROM lifecycle_events WHERE employee_id=$1 ORDER BY created_at`, [emp.id]);
+    expect(events.map((e) => e.event_type)).toEqual(['ONBOARDING_COMPLETE']);
+    expect(events[0].payload.asset_ids).toContain(asset.id);
+    expect(events[0].payload.tool_ids).toContain(tool.id);
   });
 });
 
@@ -94,7 +96,7 @@ describe('Offboarding (FR-LC-02)', () => {
 
     // Events recorded.
     const { rows: events } = await pool.query(`SELECT event_type FROM lifecycle_events WHERE employee_id=$1`, [emp.id]);
-    expect(events.map((e) => e.event_type)).toEqual(expect.arrayContaining(['OFFBOARDING_STARTED', 'OFFBOARDING_COMPLETE']));
+    expect(events.map((e) => e.event_type)).toEqual(expect.arrayContaining(['OFFBOARDING_COMPLETE']));
   });
 
   it('deactivates the matching IT staff login and revokes its sessions', async () => {
@@ -132,7 +134,7 @@ describe('Append-only lifecycle events (FR-LC-03)', () => {
     await request(app).post('/api/lifecycle/onboard').set(...bearer(adminToken)).send({ employee_id: emp.id });
     const res = await request(app).get('/api/lifecycle/events').set(...bearer(adminToken));
     expect(res.status).toBe(200);
-    expect(res.body.length).toBeGreaterThanOrEqual(2);
+    expect(res.body.length).toBeGreaterThanOrEqual(1);
   });
 
   // FR-LC-03: append-only is enforced at the DB level (migration 010 trigger).
