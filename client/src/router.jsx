@@ -19,6 +19,8 @@ import AuditPage from './pages/audit/AuditPage.jsx';
 import UsersPage from './pages/users/UsersPage.jsx';
 import EquipmentRequestsPage from './pages/equipment-requests/EquipmentRequestsPage.jsx';
 import AccessControlPage from './pages/access-control/AccessControlPage.jsx';
+import ServersPage from './pages/infrastructure/ServersPage.jsx';
+import NetworkPage from './pages/infrastructure/NetworkPage.jsx';
 import PortalLayout from './pages/self/PortalLayout.jsx';
 import OverviewPage from './pages/self/OverviewPage.jsx';
 import DevicesPage from './pages/self/DevicesPage.jsx';
@@ -79,6 +81,8 @@ export const router = createBrowserRouter([
               { path: 'employees/:id', element: <EmployeeProfilePage /> },
               { path: 'assets',      element: <AssetsPage /> },
               { path: 'assets/:id',  element: <AssetProfilePage /> },
+              { path: 'servers',     element: <ServersPage /> },
+              { path: 'network',     element: <NetworkPage /> },
               { path: 'tickets',    element: <TicketsPage /> },
               { path: 'tools',      element: <ToolsPage /> },
               { path: 'm365',       element: <M365Page /> },

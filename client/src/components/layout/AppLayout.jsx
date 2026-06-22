@@ -134,6 +134,13 @@ const NAV_SECTIONS = [
     ],
   },
   {
+    label: 'Infrastructure',
+    items: [
+      { to: '/servers', icon: 'ti-server',  label: 'Servers' },
+      { to: '/network', icon: 'ti-network', label: 'Network' },
+    ],
+  },
+  {
     label: 'Software',
     items: [
       { to: '/tools', icon: 'ti-apps',     label: 'Tools & Apps' },
@@ -157,6 +164,8 @@ const PANEL_META = {
   'employees/': { title: 'Employee Profile',      sub: 'Full profile, devices, tools & ticket history' },
   assets:     { title: 'Asset Register',         sub: 'Hardware inventory across all locations' },
   'assets/':  { title: 'Asset Profile',          sub: 'Device details, assignment & QR code' },
+  servers:    { title: 'Servers',                sub: 'The servers we manage — specs, access & credentials' },
+  network:    { title: 'Network',                sub: 'Network devices, passwords & connection details' },
   tickets:    { title: 'IT Support Tickets',     sub: 'Helpdesk queue & resolution tracking' },
   tools:          { title: 'Tools & Apps',           sub: 'SaaS inventory, seat usage & assignments' },
   subscriptions:  { title: 'Subscriptions & Billing', sub: 'Billing, renewals & cost management' },
