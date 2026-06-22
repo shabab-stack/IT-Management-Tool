@@ -129,16 +129,29 @@ export default function DashboardPage() {
       {/* KPI row */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5 mb-5">
         {[
-          ['Active Employees', v('active_employees'), 'Headcount on record'],
-          ['Active Assets', v('active_assets'), 'Tracked hardware'],
-          ['Open Tickets', v('open_tickets'), 'Awaiting resolution'],
-          ['Monthly SaaS', loading ? '…' : data ? `€${Number(data.monthly_saas_spend ?? 0).toFixed(0)}` : '—', 'Tool subscriptions'],
-          ['M365 Licenses', v('active_licenses'), 'Active assignments'],
-        ].map(([label, val, sub]) => (
-          <Card key={label} className="p-4">
-            <div className="text-[10px] uppercase tracking-wider font-bold text-[var(--muted)] mb-1.5">{label}</div>
-            <div className="text-[26px] font-bold font-mono text-[var(--foreground)]">{val}</div>
-            <div className="text-[11px] text-[var(--muted)] mt-1">{sub}</div>
+          ['Active Employees', v('active_employees'), 'Headcount on record', 'ti-users', '/employees'],
+          ['Active Assets', v('active_assets'), 'Tracked hardware', 'ti-package', '/assets'],
+          ['Open Tickets', v('open_tickets'), 'Awaiting resolution', 'ti-ticket', '/tickets'],
+          ['Monthly SaaS', loading ? '…' : data ? `€${Number(data.monthly_saas_spend ?? 0).toFixed(0)}` : '—', 'Tool subscriptions', 'ti-coin-euro', '/subscriptions'],
+          ['M365 Licenses', v('active_licenses'), 'Active assignments', 'ti-mail-cog', '/m365'],
+        ].map(([label, val, sub, icon, to]) => (
+          <Card
+            key={label}
+            role="button"
+            tabIndex={0}
+            onClick={() => navigate(to)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(to); } }}
+            className="group relative overflow-hidden p-4 text-left cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg
+                       before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[var(--accent)] before:opacity-0 before:transition-opacity group-hover:before:opacity-100"
+          >
+            <div className="flex items-start justify-between">
+              <div className="text-[10px] uppercase tracking-wider font-bold text-[var(--muted)] mb-1.5">{label}</div>
+              <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">
+                <i className={`ti ${icon} text-base`} />
+              </span>
+            </div>
+            <div className="text-[28px] leading-none font-bold font-mono text-[var(--foreground)]">{val}</div>
+            <div className="text-[11px] text-[var(--muted)] mt-1.5">{sub}</div>
           </Card>
         ))}
       </div>
