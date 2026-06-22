@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Card, Button, Chip, Alert } from '@heroui/react';
 import { useAsync } from '../../hooks/useAsync.js';
 import { kpis } from '../../api/dashboard.js';
 import { list as listAssets } from '../../api/assets.js';
@@ -66,16 +67,21 @@ function Bars({ rows }) {
 
 function Panel({ icon, title, sub, action, children }) {
   return (
-    <div className="section">
-      <div className="section-header">
-        <i className={`ti ${icon}`} style={{ color: 'var(--primary)', fontSize: 16 }} />
-        <div className="section-title">{title}</div>
-        {sub && <div className="section-sub">{sub}</div>}
-        {action && <div className="section-actions">{action}</div>}
+    <Card className="mb-4 overflow-hidden">
+      <div className="flex items-center gap-3 px-[18px] py-[15px] border-b border-[var(--border)]">
+        <i className={`ti ${icon} text-[var(--accent)] text-base`} />
+        <div className="text-[13px] font-bold text-[var(--foreground)]">{title}</div>
+        {sub && <div className="text-[11px] text-[var(--muted)]">{sub}</div>}
+        {action && <div className="ml-auto flex gap-2 items-center">{action}</div>}
       </div>
-      <div style={{ padding: '16px 18px' }}>{children}</div>
-    </div>
+      <div className="px-[18px] py-4">{children}</div>
+    </Card>
   );
+}
+
+/* Small outline button used for panel actions */
+function PanelAction({ onPress, children }) {
+  return <Button variant="outline" size="sm" onPress={onPress}>{children}</Button>;
 }
 
 export default function DashboardPage() {
@@ -118,25 +124,33 @@ export default function DashboardPage() {
 
   return (
     <div>
-      {error && <div className="field-error" style={{ marginBottom: 16 }}>{error}</div>}
+      {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
 
       {/* KPI row */}
-      <div className="stats-row dashboard-kpis">
-        <div className="stat-card"><div className="stat-label">Active Employees</div><div className="stat-val">{v('active_employees')}</div><div className="stat-sub">Headcount on record</div></div>
-        <div className="stat-card"><div className="stat-label">Active Assets</div><div className="stat-val">{v('active_assets')}</div><div className="stat-sub">Tracked hardware</div></div>
-        <div className="stat-card"><div className="stat-label">Open Tickets</div><div className="stat-val">{v('open_tickets')}</div><div className="stat-sub">Awaiting resolution</div></div>
-        <div className="stat-card"><div className="stat-label">Monthly SaaS</div><div className="stat-val">{loading ? '…' : data ? `€${Number(data.monthly_saas_spend ?? 0).toFixed(0)}` : '—'}</div><div className="stat-sub">Tool subscriptions</div></div>
-        <div className="stat-card"><div className="stat-label">M365 Licenses</div><div className="stat-val">{v('active_licenses')}</div><div className="stat-sub">Active assignments</div></div>
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5 mb-5">
+        {[
+          ['Active Employees', v('active_employees'), 'Headcount on record'],
+          ['Active Assets', v('active_assets'), 'Tracked hardware'],
+          ['Open Tickets', v('open_tickets'), 'Awaiting resolution'],
+          ['Monthly SaaS', loading ? '…' : data ? `€${Number(data.monthly_saas_spend ?? 0).toFixed(0)}` : '—', 'Tool subscriptions'],
+          ['M365 Licenses', v('active_licenses'), 'Active assignments'],
+        ].map(([label, val, sub]) => (
+          <Card key={label} className="p-4">
+            <div className="text-[10px] uppercase tracking-wider font-bold text-[var(--muted)] mb-1.5">{label}</div>
+            <div className="text-[26px] font-bold font-mono text-[var(--foreground)]">{val}</div>
+            <div className="text-[11px] text-[var(--muted)] mt-1">{sub}</div>
+          </Card>
+        ))}
       </div>
 
       {/* Status breakdowns */}
       <div className="dash-grid">
         <Panel icon="ti-ticket" title="Tickets by Status" sub={`${(tickets ?? []).length} total`}
-          action={<button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => navigate('/tickets')}>Open <i className="ti ti-arrow-right" /></button>}>
+          action={<PanelAction onPress={() => navigate('/tickets')}>Open <i className="ti ti-arrow-right" /></PanelAction>}>
           <Bars rows={ticketRows} />
         </Panel>
         <Panel icon="ti-package" title="Assets by Status" sub={`${(assets ?? []).length} total`}
-          action={<button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => navigate('/assets')}>Open <i className="ti ti-arrow-right" /></button>}>
+          action={<PanelAction onPress={() => navigate('/assets')}>Open <i className="ti ti-arrow-right" /></PanelAction>}>
           <Bars rows={assetRows} />
         </Panel>
       </div>
@@ -153,16 +167,16 @@ export default function DashboardPage() {
             ))}
           </div>
           {warranty.d30.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            <div className="flex flex-wrap gap-1.5">
               {warranty.d30.slice(0, 8).map(a => (
-                <span key={a.id} className="chip">{a.name}</span>
+                <Chip key={a.id} variant="soft" color="default" size="sm">{a.name}</Chip>
               ))}
             </div>
           )}
         </Panel>
 
         <Panel icon="ti-coin-euro" title="Top SaaS Spend" sub="Monthly, active tools"
-          action={<button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => navigate('/subscriptions')}>Manage <i className="ti ti-arrow-right" /></button>}>
+          action={<PanelAction onPress={() => navigate('/subscriptions')}>Manage <i className="ti ti-arrow-right" /></PanelAction>}>
           {topTools.length === 0 ? <div style={{ fontSize: 12, color: 'var(--text2)' }}>No tools yet.</div> : topTools.map(t => (
             <div key={t.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
               <span style={{ fontSize: 12, color: 'var(--text1)', fontWeight: 600 }}>{t.name}</span>
@@ -175,7 +189,7 @@ export default function DashboardPage() {
       {/* Activity + headcount */}
       <div className="dash-grid">
         <Panel icon="ti-history" title="Recent Activity" sub="Latest audit events"
-          action={<button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => navigate('/audit')}>View all <i className="ti ti-arrow-right" /></button>}>
+          action={<PanelAction onPress={() => navigate('/audit')}>View all <i className="ti ti-arrow-right" /></PanelAction>}>
           {(audit ?? []).length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--text2)' }}>No recent activity (or insufficient permission).</div>
           ) : (audit ?? []).map(a => (
@@ -200,34 +214,34 @@ export default function DashboardPage() {
       </div>
 
       {/* CSV exports */}
-      <div className="section">
-        <div className="section-header">
-          <i className="ti ti-download" style={{ color: 'var(--primary)', fontSize: 16 }} />
-          <div className="section-title">CSV Exports</div>
-          <div className="section-sub">Download current data snapshots</div>
-          <div className="section-actions">
-            <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={reload}>
-              <i className="ti ti-refresh" style={{ fontSize: 13 }} /> Refresh KPIs
-            </button>
+      <Card className="mb-4 overflow-hidden">
+        <div className="flex items-center gap-3 px-[18px] py-[15px] border-b border-[var(--border)]">
+          <i className="ti ti-download text-[var(--accent)] text-base" />
+          <div className="text-[13px] font-bold text-[var(--foreground)]">CSV Exports</div>
+          <div className="text-[11px] text-[var(--muted)]">Download current data snapshots</div>
+          <div className="ml-auto">
+            <Button variant="outline" size="sm" onPress={reload}>
+              <i className="ti ti-refresh" /> Refresh KPIs
+            </Button>
           </div>
         </div>
-        <div style={{ padding: '16px 18px', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="px-[18px] py-4 flex gap-2.5 flex-wrap">
           {MODULES.map(m => (
-            <button key={m} className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => download(m)}>
-              <i className="ti ti-file-download" style={{ fontSize: 14 }} />
+            <Button key={m} variant="outline" size="sm" onPress={() => download(m)}>
+              <i className="ti ti-file-download" />
               {m.charAt(0).toUpperCase() + m.slice(1)}
-            </button>
+            </Button>
           ))}
         </div>
-      </div>
+      </Card>
 
       {/* Quick start */}
-      <div className="section">
-        <div className="section-header">
-          <i className="ti ti-info-circle" style={{ color: 'var(--primary)', fontSize: 16 }} />
-          <div className="section-title">Quick Start</div>
+      <Card className="mb-4 overflow-hidden">
+        <div className="flex items-center gap-3 px-[18px] py-[15px] border-b border-[var(--border)]">
+          <i className="ti ti-info-circle text-[var(--accent)] text-base" />
+          <div className="text-[13px] font-bold text-[var(--foreground)]">Quick Start</div>
         </div>
-        <div style={{ padding: '0 0 4px' }}>
+        <div className="pb-1">
           {[
             { icon: 'ti-users',   label: 'Add an employee',   sub: 'Go to Employees → Add Employee to onboard a new hire', to: '/employees' },
             { icon: 'ti-package', label: 'Register an asset', sub: 'Go to Assets → New Asset to add hardware to your inventory', to: '/assets' },
@@ -247,7 +261,7 @@ export default function DashboardPage() {
             </div>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

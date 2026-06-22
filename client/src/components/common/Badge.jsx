@@ -1,50 +1,54 @@
-const MAP = {
+import { Chip } from '@heroui/react';
+
+// Map each domain status/role value to a HeroUI Chip color.
+// HeroUI v3 chip colors: accent (brand purple) | success | warning | danger | default.
+const COLOR = {
   // employee status
-  ACTIVE:               'badge-green',
-  INACTIVE:             'badge-amber',
-  OFFBOARDED:           'badge-red',
-  OFFBOARDING:          'badge-amber',
+  ACTIVE:               'success',
+  INACTIVE:             'warning',
+  OFFBOARDED:           'danger',
+  OFFBOARDING:          'warning',
   // asset
-  AVAILABLE:            'badge-green',
-  ASSIGNED:             'badge-blue',
-  REPAIR:               'badge-amber',
-  IN_REPAIR:            'badge-amber',
-  RETIRED:              'badge-gray',
+  AVAILABLE:            'success',
+  ASSIGNED:             'accent',
+  REPAIR:               'warning',
+  IN_REPAIR:            'warning',
+  RETIRED:              'default',
   // tickets
-  OPEN:                 'badge-blue',
-  REOPENED:             'badge-amber',
-  IN_PROGRESS:          'badge-amber',
-  PENDING:              'badge-amber',
-  RESOLVED:             'badge-green',
-  CLOSED:               'badge-gray',
+  OPEN:                 'accent',
+  REOPENED:             'warning',
+  IN_PROGRESS:          'warning',
+  PENDING:              'warning',
+  RESOLVED:             'success',
+  CLOSED:               'default',
   // priority
-  LOW:                  'badge-gray',
-  MEDIUM:               'badge-amber',
-  HIGH:                 'badge-purple',
-  CRITICAL:             'badge-red',
+  LOW:                  'default',
+  MEDIUM:               'warning',
+  HIGH:                 'accent',
+  CRITICAL:             'danger',
   // roles
-  IT_ADMIN:             'badge-red',
-  IT_MANAGER:           'badge-purple',
-  AUDITOR:              'badge-blue',
-  READ_ONLY:            'badge-gray',
+  IT_ADMIN:             'danger',
+  IT_MANAGER:           'accent',
+  AUDITOR:              'accent',
+  READ_ONLY:            'default',
   // m365 groups
-  GROUP:                'badge-blue',
-  SHARED_MAILBOX:       'badge-purple',
+  GROUP:                'accent',
+  SHARED_MAILBOX:       'accent',
   // decisions
-  APPROVED:             'badge-green',
-  FLAGGED:              'badge-red',
+  APPROVED:             'success',
+  FLAGGED:              'danger',
   // lifecycle
-  ONBOARDING_STARTED:   'badge-blue',
-  ONBOARDING_COMPLETE:  'badge-green',
-  OFFBOARDING_STARTED:  'badge-amber',
-  OFFBOARDING_COMPLETE: 'badge-red',
+  ONBOARDING_STARTED:   'accent',
+  ONBOARDING_COMPLETE:  'success',
+  OFFBOARDING_STARTED:  'warning',
+  OFFBOARDING_COMPLETE: 'danger',
 };
 
 export default function Badge({ value }) {
-  const cls = MAP[value] ?? 'badge-gray';
+  const color = COLOR[value] ?? 'default';
   return (
-    <span className={`badge ${cls}`}>
+    <Chip color={color} variant="soft" size="sm">
       {value?.replace(/_/g, ' ')}
-    </span>
+    </Chip>
   );
 }

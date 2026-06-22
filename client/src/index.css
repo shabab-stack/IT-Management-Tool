@@ -1,3 +1,27 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@custom-variant dark (&:is(.dark *));
+
+/* DM Sans drives Tailwind/HeroUI's font-sans utility */
+@theme {
+  --font-sans: 'DM Sans', sans-serif;
+}
+
+/* ── Brand theme — white / #581b4e / black on a 60-30-10 ratio ──
+   HeroUI v3's brand action color is --accent; its hover/soft variants
+   auto-derive via color-mix, so overriding the base tokens is enough.
+   Unlayered :root rules win over HeroUI's @layer base defaults. */
+:root, .light, [data-theme="light"], [data-theme="default"]{
+  --accent:#581b4e;              /* 30% — primary structure & actions */
+  --accent-foreground:#ffffff;
+  --foreground:#050505;          /* 10% — near-black text & emphasis  */
+  --link:#581b4e;
+  --focus:#581b4e;
+  --radius:0.5rem;               /* ~8px, matches legacy card radius   */
+}
+
+/* ── Legacy design-system tokens (kept brand-aligned during migration) ── */
 :root{
   --primary:#581b4e;
   --primary-2:#6f2863;

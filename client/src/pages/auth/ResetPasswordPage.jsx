@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Card, Label, Input, Button, Alert,
+  InputGroupRoot, InputGroupInput, InputGroupSuffix,
+} from '@heroui/react';
 import * as auth from '../../api/auth.js';
 import murzilliLogo from '../../assets/murzilli-logo.svg';
 
@@ -33,74 +37,53 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="login-root">
-      <div className="login-card">
+      <Card className="w-full max-w-[400px] p-10">
         <div className="login-logo">
           <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
-          <div>
-            <div className="login-sub">Choose a new password</div>
-          </div>
+          <div><div className="login-sub">Choose a new password</div></div>
         </div>
 
         {!token ? (
-          <div className="field-error">
+          <Alert variant="danger">
             This link is missing its reset token. Please use the link from your reset email.
-          </div>
+          </Alert>
         ) : done ? (
-          <div style={{ textAlign: 'center', padding: '8px 0' }}>
-            <i className="ti ti-circle-check" style={{ fontSize: 40, color: '#16a34a' }} />
-            <p style={{ fontSize: 14, fontWeight: 700, margin: '12px 0 6px' }}>Password updated!</p>
-            <p style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 18 }}>
-              Your password has been changed. You can now sign in.
-            </p>
-            <button className="btn btn-primary" style={{ width: '100%', minHeight: 42 }} onClick={() => navigate('/login')}>
+          <div className="text-center py-2">
+            <i className="ti ti-circle-check text-[40px] text-[var(--success)]" />
+            <p className="text-sm font-bold my-3">Password updated!</p>
+            <p className="text-xs text-[var(--muted)] mb-4">Your password has been changed. You can now sign in.</p>
+            <Button variant="primary" fullWidth onPress={() => navigate('/login')}>
               <i className="ti ti-login" /> Go to Sign in
-            </button>
+            </Button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit}>
-            {error && <div className="field-error" style={{ marginBottom: 16 }}>{error}</div>}
-            <div className="form-group">
-              <label>New Password</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  placeholder="Min 8 characters"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  required
-                  autoFocus
-                  style={{ paddingRight: 40 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPass(s => !s)}
-                  style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text2)', fontSize: 16 }}
-                >
-                  <i className={`ti ${showPass ? 'ti-eye-off' : 'ti-eye'}`} />
-                </button>
-              </div>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {error && <Alert variant="danger" className="mb-1">{error}</Alert>}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="password">New Password</Label>
+              <InputGroupRoot fullWidth>
+                <InputGroupInput id="password" type={showPass ? 'text' : 'password'} placeholder="Min 8 characters"
+                  value={password} onChange={e => setPassword(e.target.value)} required autoFocus />
+                <InputGroupSuffix>
+                  <button type="button" onClick={() => setShowPass(s => !s)}
+                    aria-label={showPass ? 'Hide password' : 'Show password'}
+                    className="bg-transparent border-0 cursor-pointer text-[var(--muted)] text-base">
+                    <i className={`ti ${showPass ? 'ti-eye-off' : 'ti-eye'}`} />
+                  </button>
+                </InputGroupSuffix>
+              </InputGroupRoot>
             </div>
-            <div className="form-group">
-              <label>Confirm Password</label>
-              <input
-                type={showPass ? 'text' : 'password'}
-                placeholder="Re-enter password"
-                value={confirm}
-                onChange={e => setConfirm(e.target.value)}
-                required
-              />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="confirm">Confirm Password</Label>
+              <Input id="confirm" type={showPass ? 'text' : 'password'} placeholder="Re-enter password"
+                value={confirm} onChange={e => setConfirm(e.target.value)} required />
             </div>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={loading}
-              style={{ width: '100%', marginTop: 8, minHeight: 42, fontSize: 13 }}
-            >
+            <Button type="submit" variant="primary" isDisabled={loading} fullWidth className="mt-2">
               {loading ? 'Saving…' : <><i className="ti ti-lock" /> Set New Password</>}
-            </button>
+            </Button>
           </form>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

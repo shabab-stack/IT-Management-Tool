@@ -1,16 +1,25 @@
+import { Modal as HModal } from '@heroui/react';
+
+/**
+ * App modal. Same API as before — { title, onClose, children, icon } — but rendered
+ * with HeroUI v3's accessible modal primitives. Always open while mounted; callers
+ * unmount it to close. Children typically supply their own body/footer markup.
+ */
 export default function Modal({ title, onClose, children, icon }) {
   return (
-    <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          {icon && <span style={{ fontSize: 18, color: 'var(--primary)' }}>{icon}</span>}
-          <div className="modal-title">{title}</div>
-          <button className="modal-close" onClick={onClose} aria-label="Close">
-            <i className="ti ti-x" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <HModal isOpen onOpenChange={(open) => { if (!open) onClose(); }}>
+      <HModal.Backdrop>
+        <HModal.Container placement="center" className="w-full max-w-[580px]">
+          <HModal.Dialog>
+            <HModal.Header>
+              {icon && <HModal.Icon>{icon}</HModal.Icon>}
+              <HModal.Heading>{title}</HModal.Heading>
+              <HModal.CloseTrigger />
+            </HModal.Header>
+            {children}
+          </HModal.Dialog>
+        </HModal.Container>
+      </HModal.Backdrop>
+    </HModal>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Card, Label, Input, Button, Alert } from '@heroui/react';
 import * as auth from '../../api/auth.js';
 import murzilliLogo from '../../assets/murzilli-logo.svg';
 
@@ -8,6 +9,7 @@ export default function ForgotPasswordPage() {
   const [sent, setSent]     = useState(false);
   const [error, setError]   = useState('');
   const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -25,58 +27,45 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="login-root">
-      <div className="login-card">
+      <Card className="w-full max-w-[400px] p-10">
         <div className="login-logo">
           <img src={murzilliLogo} alt="Murzilli Consulting" className="login-logo-img" />
-          <div>
-            <div className="login-sub">Reset your password</div>
-          </div>
+          <div><div className="login-sub">Reset your password</div></div>
         </div>
 
         {sent ? (
-          <div style={{ textAlign: 'center', padding: '8px 0' }}>
-            <i className="ti ti-mail-check" style={{ fontSize: 40, color: 'var(--primary)' }} />
-            <p style={{ fontSize: 14, fontWeight: 700, margin: '12px 0 6px' }}>Check your inbox</p>
-            <p style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 18, lineHeight: 1.6 }}>
+          <div className="text-center py-2">
+            <i className="ti ti-mail-check text-[40px] text-[var(--accent)]" />
+            <p className="text-sm font-bold my-3">Check your inbox</p>
+            <p className="text-xs text-[var(--muted)] mb-4 leading-relaxed">
               If <strong>{email}</strong> is registered, you'll receive a reset link shortly. It expires in 1 hour.
             </p>
-            <Link to="/login" className="btn btn-primary" style={{ display: 'block', textAlign: 'center', minHeight: 42, lineHeight: '42px', padding: 0, textDecoration: 'none' }}>
+            <Button variant="primary" fullWidth onPress={() => navigate('/login')}>
               <i className="ti ti-arrow-left" /> Back to Sign in
-            </Link>
+            </Button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit}>
-            {error && <div className="field-error" style={{ marginBottom: 16 }}>{error}</div>}
-            <p style={{ fontSize: 12, color: 'var(--text2)', marginTop: 0, marginBottom: 18, lineHeight: 1.6 }}>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            {error && <Alert variant="danger" className="mb-1">{error}</Alert>}
+            <p className="text-xs text-[var(--muted)] leading-relaxed m-0">
               Enter your work email and we'll send you a link to reset your password.
             </p>
-            <div className="form-group">
-              <label>Work Email</label>
-              <input
-                type="email"
-                placeholder="admin@company.com"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-                autoFocus
-              />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="email">Work Email</Label>
+              <Input id="email" type="email" placeholder="admin@company.com" value={email}
+                onChange={e => setEmail(e.target.value)} required autoFocus />
             </div>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={loading}
-              style={{ width: '100%', marginTop: 8, minHeight: 42, fontSize: 13 }}
-            >
+            <Button type="submit" variant="primary" isDisabled={loading} fullWidth className="mt-2">
               {loading ? 'Sending…' : <><i className="ti ti-send" /> Send Reset Link</>}
-            </button>
-            <div style={{ textAlign: 'center', marginTop: 16 }}>
-              <Link to="/login" style={{ fontSize: 12, color: 'var(--text2)', textDecoration: 'none' }}>
-                <i className="ti ti-arrow-left" style={{ fontSize: 11 }} /> Back to Sign in
+            </Button>
+            <div className="text-center mt-2">
+              <Link to="/login" className="text-xs text-[var(--muted)] no-underline">
+                <i className="ti ti-arrow-left text-[11px]" /> Back to Sign in
               </Link>
             </div>
           </form>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

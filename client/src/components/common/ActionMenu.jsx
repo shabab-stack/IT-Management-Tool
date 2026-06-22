@@ -1,84 +1,43 @@
-import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { Dropdown, DropdownTrigger, DropdownPopover, DropdownMenu, DropdownItem } from '@heroui/react';
 
 /**
- * Usage:
+ * Row actions menu. Same API as before:
  *   <ActionMenu items={[
- *     { label: 'Edit',   icon: 'ti-pencil',  onClick: () => openEdit(row) },
- *     { label: 'Delete', icon: 'ti-trash',   onClick: () => openDelete(row), danger: true },
+ *     { label: 'Edit',   icon: 'ti-pencil', onClick: fn },
+ *     { label: 'Delete', icon: 'ti-trash',  onClick: fn, danger: true },
  *     { divider: true },
- *     { label: 'View',   icon: 'ti-eye',     onClick: () => openView(row),   disabled: someCondition },
+ *     { label: 'View',   icon: 'ti-eye',    onClick: fn, disabled: cond },
  *   ]} />
+ * Optional `trigger` renders custom trigger content (not a nested button).
+ * Rendered with HeroUI v3's accessible Dropdown/Menu.
  */
 export default function ActionMenu({ items, trigger }) {
-  const [open, setOpen]   = useState(false);
-  const [pos, setPos]     = useState({ top: 0, left: 0 });
-  const btnRef            = useRef(null);
-  const menuRef           = useRef(null);
-
-  function toggle(e) {
-    e.stopPropagation();
-    if (open) { setOpen(false); return; }
-    const rect = btnRef.current.getBoundingClientRect();
-    // Default: open below-right; flip left if near right edge
-    const menuW = 180;
-    const left  = rect.right - menuW > 8 ? rect.right - menuW : rect.left;
-    setPos({ top: rect.bottom + 4, left });
-    setOpen(true);
-  }
-
-  useEffect(() => {
-    if (!open) return;
-    function handle(e) {
-      if (!menuRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) {
-        setOpen(false);
-      }
-    }
-    function onScroll() { setOpen(false); }
-    document.addEventListener('mousedown', handle);
-    document.addEventListener('scroll', onScroll, true);
-    return () => {
-      document.removeEventListener('mousedown', handle);
-      document.removeEventListener('scroll', onScroll, true);
-    };
-  }, [open]);
-
+  const visible = items.filter((it) => !it.divider);
   return (
-    <>
-      {trigger
-        ? <button ref={btnRef} onClick={toggle} title="Change"
-            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
-            {trigger}
-          </button>
-        : <button ref={btnRef} className="action-menu-btn" onClick={toggle} title="Actions">
-            <i className="ti ti-dots" />
-          </button>}
-
-      {open && createPortal(
-        <div
-          ref={menuRef}
-          className="action-menu-dropdown"
-          style={{ top: pos.top, left: pos.left }}
-          onClick={e => e.stopPropagation()}
-        >
-          {items.map((item, i) =>
-            item.divider
-              ? <div key={i} className="action-menu-divider" />
-              : (
-                <button
-                  key={i}
-                  className={`action-menu-item${item.danger ? ' danger' : ''}`}
-                  disabled={item.disabled}
-                  onClick={() => { setOpen(false); item.onClick?.(); }}
-                >
-                  {item.icon && <i className={`ti ${item.icon}`} />}
-                  {item.label}
-                </button>
-              )
-          )}
-        </div>,
-        document.body
-      )}
-    </>
+    <Dropdown>
+      <DropdownTrigger
+        className={trigger ? 'inline-flex items-center bg-transparent border-0 p-0 cursor-pointer' : 'action-menu-btn'}
+        aria-label="Actions"
+      >
+        {trigger ?? <i className="ti ti-dots" />}
+      </DropdownTrigger>
+      <DropdownPopover className="min-w-[180px]">
+        <DropdownMenu>
+          {visible.map((item, i) => (
+            <DropdownItem
+              key={i}
+              isDisabled={item.disabled}
+              className={item.danger ? 'text-[var(--danger)] data-[focused]:text-[var(--danger)]' : undefined}
+              onAction={() => item.onClick?.()}
+            >
+              <span className="flex items-center gap-2">
+                {item.icon && <i className={`ti ${item.icon}`} aria-hidden="true" />}
+                {item.label}
+              </span>
+            </DropdownItem>
+          ))}
+        </DropdownMenu>
+      </DropdownPopover>
+    </Dropdown>
   );
 }

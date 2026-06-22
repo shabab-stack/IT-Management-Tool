@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { Button } from '@heroui/react';
 import Modal from './Modal.jsx';
 
 const ConfirmContext = createContext(null);
@@ -37,10 +38,10 @@ export function ConfirmProvider({ children }) {
             <p style={{ fontSize: 13, color: 'var(--text1)', lineHeight: 1.6, margin: 0 }}>{state.message}</p>
           </div>
           <div className="modal-footer">
-            {!state.alert && <button className="btn btn-ghost" onClick={() => done(false)} autoFocus>Cancel</button>}
-            <button className={`btn ${state.danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => done(true)} autoFocus={state.alert}>
+            {!state.alert && <Button variant="outline" onPress={() => done(false)} autoFocus>Cancel</Button>}
+            <Button variant={state.danger ? 'danger' : 'primary'} onPress={() => done(true)} autoFocus={state.alert}>
               {state.confirmLabel}
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
