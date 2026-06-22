@@ -13,6 +13,7 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.test.example
 server/.env
 client/.env
 

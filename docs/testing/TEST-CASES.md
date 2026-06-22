@@ -211,16 +211,6 @@ Implemented in `server/src/modules/audit/__tests__/audit.integration.test.js`.
 
 ---
 
-<<<<<<< HEAD
-## End-to-End lifecycle  → covers FR-LC-01/02 + cross-module
-
-Implemented in `server/src/modules/lifecycle/__tests__/lifecycle.e2e.test.js`.
-Full walkthrough and run instructions: [E2E-LIFECYCLE.md](E2E-LIFECYCLE.md).
-
-| ID | FR | Title | Precondition → Steps → Expected | Type | Status |
-|----|----|-------|---------------------------------|------|--------|
-| TC-E2E-01 | FR-LC-01/02, FR-ASSET, FR-TOOL, FR-M365, FR-TKT, FR-AUDIT, FR-DASH | Full employee lifecycle | Fresh DB → onboard employee (asset + tool + M365 license + security group + shared mailbox) → raise & resolve a ticket → check KPIs/exports → offboard → assert asset returned, tool/license revoked, group + mailbox membership cleared, employee `OFFBOARDED`, all lifecycle events + audit rows present, KPIs/exports updated | Integration / E2E | ✅ |
-=======
 ## Equipment Requests  → FR-EMP / lifecycle
 
 Implemented in `server/src/modules/equipment-requests/__tests__/equipment-requests.integration.test.js`.
@@ -236,7 +226,17 @@ Implemented in `server/src/modules/equipment-requests/__tests__/equipment-reques
 > Messages) share the `MessageThread` component (live-polls every 10s). Employee
 > replies go through `/me/requests/:id/messages` with an ownership check; the
 > thread is stored in `equipment_request_messages` (migration 014).
->>>>>>> b1545bf8a243d9d9aa8764224719facafe290754
+
+---
+
+## End-to-End lifecycle  → covers FR-LC-01/02 + cross-module
+
+Implemented in `server/src/modules/lifecycle/__tests__/lifecycle.e2e.test.js`.
+Full walkthrough and run instructions: [E2E-LIFECYCLE.md](E2E-LIFECYCLE.md).
+
+| ID | FR | Title | Precondition → Steps → Expected | Type | Status |
+|----|----|-------|---------------------------------|------|--------|
+| TC-E2E-01 | FR-LC-01/02, FR-ASSET, FR-TOOL, FR-M365, FR-TKT, FR-AUDIT, FR-DASH | Full employee lifecycle | Fresh DB → onboard employee (asset + tool + M365 license + security group + shared mailbox) → raise & resolve a ticket → check KPIs/exports → offboard → assert asset returned, tool/license revoked, group + mailbox membership cleared, employee `OFFBOARDED`, all lifecycle events + audit rows present, KPIs/exports updated | Integration / E2E | ✅ |
 
 ---
 
@@ -253,29 +253,22 @@ Implemented in `server/src/modules/equipment-requests/__tests__/equipment-reques
 | Lifecycle | 5 | 5 | 0 |
 | Dashboard | 4 | 3 | 1 |
 | Audit | 5 | 4 | 1 |
-<<<<<<< HEAD
-| End-to-End | 1 | 1 | 0 |
-| **Total** | **78** | **66** | **12** |
-
-> Test count by `npm run test:local`: **154 passing, 0 skipped** across 15 suites —
-> 10 integration suites (incl. the end-to-end lifecycle flow, TC-E2E-01) + 5 unit
-> suites (RBAC matrix, SLA, ticket status machine, warranty window, renewal
-> reminders). Catalog cases often map to several assertions / `describe.each` rows.
-=======
 | Equipment Requests | 3 | 3 | 0 |
-| **Total** | **80** | **74** | **6** |
+| End-to-End | 1 | 1 | 0 |
+| **Total** | **81** | **75** | **6** |
 
-> Test count: **156 passing, 0 skipped** across 14 server suites — 10 integration
-> + 4 unit (RBAC matrix, ticket status machine, warranty window, renewal
-> reminders). Catalog cases often map to several assertions / `describe.each` rows.
+> Test count: **174 passing, 0 skipped** across 15 server suites — 11
+> integration/E2E (incl. the end-to-end lifecycle flow, TC-E2E-01) + 4 unit
+> (RBAC matrix, ticket status machine, warranty window, renewal reminders).
+> Catalog cases often map to several assertions / `describe.each` rows.
 >
 > **Running the suite:** `npm run test:int` (spins up a disposable Postgres via
-> Docker), or `npm run test:local` (runs against a local `it_management_test`
-> Postgres as your OS superuser — no Docker needed).
+> Docker on port 5434), or `npm run test:local` (runs against a local
+> `it_management_test` Postgres as your OS superuser — no Docker needed). Both
+> require `server/.env.test` (git-ignored; see `server/.env.test.example`).
 >
 > **Client/UI tests:** a Vitest + React Testing Library layer covers shared UI
 > primitives (see "Client tests" below); most page-level UI is still uncovered.
->>>>>>> b1545bf8a243d9d9aa8764224719facafe290754
 >
 > Remaining planned cases all require **building the underlying feature first**:
 > the critical-ticket alert job (FR-TKT-05), the M365 risk-score
