@@ -11,7 +11,11 @@ export default function PortalLayout() {
   const { user } = useAuth();
   const { data, loading, error, reload } = useAsync(self.getPortal);
 
-  if (loading) return <div className="section" style={{ padding: 28, color: 'var(--text2)' }}>Loading your workspace…</div>;
+  // Only show the full-page loader on the FIRST load. On reload() the previous
+  // data is kept, so we keep the page (and any open modal) mounted and let the
+  // refresh happen silently underneath — otherwise sending a ticket reply would
+  // unmount the conversation modal mid-action.
+  if (loading && !data) return <div className="section" style={{ padding: 28, color: 'var(--text2)' }}>Loading your workspace…</div>;
   if (error)   return <div className="section" style={{ padding: 28 }}><div className="field-error">{error}</div></div>;
 
   if (data && !data.linked) {
